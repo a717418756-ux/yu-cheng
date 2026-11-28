@@ -80,6 +80,21 @@ async function predictViews(exam, name){
     Object.keys(s.points||{}).forEach(k => v.push(['pt:' + k, '📌 ' + k]));
     if(s.trend) v.push(['trend', '📈 趨勢']);
   }else if(exam === '警佐' && (s.reasons||{})['警佐班']) v.push(['trend', '📈 趨勢']);
+  // v4.76 警察勤務的學理名詞、規範：二技用預測資料包；警佐班、升官等用同一份名詞比對自己考試的題目文字
+  if(exam !== '二技' && name === '警察勤務'){
+    const s2 = _packSubj('警察勤務');
+    Object.keys(s2.points||{}).forEach(k => v.push(['pt:' + k, '📌 ' + k]));
+  }
+  // v4.76 升官等行政法：依題庫整理的考點法條樹（考過的條文，依法規、章節排，條文內容取自法規資料庫）
+  if(exam === '升官' && name === '行政法' && sj && sj.arts.size) v.push(['tree', '🌳 考點法條樹']);
+  // v4.76 升官等的申論科目（刑法與刑事訴訟法、警察勤務）：題目很少標法條，不做法條排名，改成歷屆申論題
+  if(exam === '升官'){
+    const qs = (await da('questions')).filter(q => q.exam === '升官等' && q.subject === name);
+    if(qs.length && qs.filter(q => q.type === 'es').length / qs.length >= 0.5){
+      for(let i = v.length - 1; i >= 0; i--) if(v[i][0] === 'articles' || v[i][0] === 'laws') v.splice(i, 1);
+      v.unshift(['essay', '✍️ 申論題']);
+    }
+  }
   return v;
 }
 async function predictRenderInto(el, exam, name, view){
@@ -108,7 +123,7 @@ async function _rBody(){
   _saveState();
   const el = _host.el;
   // 題型、考點、趨勢、回測是預測資料包的分析：標明來源；法條、法規、考試範圍依題庫（各自的說明在分頁裡）
-  const pack = /^(topics|pt:|trend)/.test(_cur.view);
+  const pack = /^(topics|trend)/.test(_cur.view) || (_cur.view.startsWith('pt:') && _cur.exam === '二技');
   const m = _data.meta;
   let h = pack ? '<div class="pr-note">📈 這一頁是預測資料包（' + esc(m.generated_at || '') + '）的分析：' + esc(_EXAM_LABEL[_cur.exam]) + ' ' + esc(s.name) + '。' +
     '排名只代表「優先順序」，不是必考清單。</div>' : '';
@@ -118,6 +133,8 @@ async function _rBody(){
   else if(_cur.view === 'topics') h += _rTopics(s);
   else if(_cur.view.startsWith('pt:')) h += await _rPoints(s, _cur.view.slice(3));
   else if(_cur.view === 'trend') h += await _rTrend(s);
+  else if(_cur.view === 'tree') h += await _rLawTree(s);
+  else if(_cur.view === 'essay') h += await _rEssay(s);
   el.innerHTML = '<div class="pr-scope">' + h + '</div>';
 }
 
@@ -446,6 +463,7 @@ function _rTopics(s){
 
 // 📌 考點（國文出處、勤務規範與學理名詞）
 async function _rPoints(s, kind){
+  if(_cur.exam !== '二技') return _rBankPoints(kind);
   const p = s.points[kind];
   const qmap = await _qById();
   const lv = (p.levels||[])[0];
@@ -459,6 +477,78 @@ async function _rPoints(s, kind){
       '</div></div>';
   }).join('') + '</div>';
   if(kind === '規範') h += '<div class="pr-note">勤務規範押前 50 名的命中率與隨機差不多，參考價值有限；學理名詞（如警勤區、見警率）的命中率明顯高於隨機。</div>';
+  return h;
+}
+
+// v4.76 警佐班、升官等的勤務學理名詞、規範：用二技資料包的名詞清單，比對這個考試每一題的題幹、選項、解析、參考答案文字
+//   名詞裡有「與」的拆開來，任一個出現就算（例如「勤區查察與家戶訪查」）；括號內的字可有可無；文字裡找不到的名詞不列
+async function _rBankPoints(kind){
+  const src = (_packSubj('警察勤務').points || {})[kind];
+  if(!src) return '<div class="mem-empty">沒有名詞清單</div>';
+  const exName = _EXAM_LABEL[_cur.exam];
+  const qs = (await da('questions')).filter(q => q.exam === exName && q.subject === '警察勤務' && !(q.tags||[]).includes('猜題'));
+  const txt = q => { const o = q.options; return [q.stem, q.groupStem, Array.isArray(o) ? o.join(' ') : (o && typeof o === 'object') ? Object.values(o).join(' ') : o, q.note, q.answerEs].filter(Boolean).join(' '); };
+  const T = qs.map(q => ({ q, t:txt(q) }));
+  const years = [...new Set(qs.map(q => String(q.year)))].sort(), recent = new Set(years.slice(-3));
+  const rows = src.rows.map(r => {
+    const base = String(r.name).replace(/[（(][^）)]*[）)]/g, '');
+    const alts = [...new Set([r.name, base, ...base.split('與').filter(x => x.length >= 2)])];
+    const hit = T.filter(x => alts.some(a => x.t.includes(a))).map(x => x.q);
+    return { name:r.name, n:hit.length, rec:hit.filter(q => recent.has(String(q.year))).length, ids:hit.map(q => String(q.id)) };
+  }).filter(r => r.n).sort((a, b) => b.n - a.n || b.rec - a.rec);
+  let h = '<div class="mem-prog">' + esc(exName) + '沒有預測資料包，這裡用二技資料包的' + esc(kind) + '清單，比對' + esc(exName) + '每一題的題目、選項、解析文字（' + qs.length + ' 題，近3年＝' + [...recent].join('、') + '）。名詞有出現才算，是參考值。</div>';
+  if(!rows.length) return h + '<div class="mem-empty">這個考試的題目裡沒有出現這些名詞</div>';
+  h += '<div class="card">' + rows.map((r, i) => '<div class="pr-row"><div class="pr-rank' + (i < 10 ? ' top' : '') + '">' + (i + 1) + '</div><div class="pr-main">' +
+    '<div class="pr-title">' + esc(r.name) + '</div><div class="pr-meta">題目出現 ' + r.n + ' 題・近3年 ' + r.rec + ' 題</div>' +
+    '<div class="pr-acts"><button class="go" data-qids="' + esc(r.ids.join(',')) + '" data-label="' + esc(r.name) + '">▶ 練習 ' + r.n + ' 題</button></div></div></div>').join('') + '</div>';
+  return h;
+}
+
+// v4.76 升官等行政法「🌳 考點法條樹」：題庫考過的條文，依法規（題數多的在前）→ 法規資料庫的章節 → 條號排列；條文內容取自法規資料庫（不另寫說明）
+async function _rLawTree(s){
+  const st = await examStats(), ex = st[_EXN()], sj = ex.bySubj[s.name];
+  if(!sj) return '<div class="mem-empty">題庫沒有這一科的題目</div>';
+  const ls = await da('laws');
+  const lawMap = new Map();
+  ls.forEach(l => lawMap.set(l.lawName + '|' + (l.articleNumber || 0), l));
+  const byLaw = new Map();
+  for(const a of sj.arts.values()){
+    const arr = byLaw.get(a.law) || (byLaw.set(a.law, []), byLaw.get(a.law));
+    arr.push(a);
+  }
+  const laws = [...byLaw.entries()].map(([law, arts]) => ({ law, arts, n:new Set(arts.flatMap(a => a.ids)).size })).sort((a, b) => b.n - a.n);
+  let h = '<div class="mem-prog">依題庫' + esc(ex.exam) + '「' + esc(s.name) + '」考過的條文整理（' + sj.arts.size + ' 條）：法規依題數排、章節依法規資料庫、條文內容是資料庫的原文。🔥＝考過題數，點條號看全文、點練習做那幾題。</div>';
+  h += laws.map((L, li) => {
+    const chap = new Map();
+    L.arts.sort((a, b) => a.n - b.n).forEach(a => {
+      const rec = lawMap.get(a.law + '|' + a.n);
+      const c = (rec && (rec.chapter || rec.part)) || '';
+      (chap.get(c) || (chap.set(c, []), chap.get(c))).push({ a, rec });
+    });
+    const body = [...chap.entries()].map(([c, list]) => (c ? '<div class="kd-chap">' + esc(c) + '</div>' : '') + list.map(({ a, rec }) => {
+      const txt = rec && rec.content && !String(rec.content).startsWith('data:') ? String(rec.content).replace(/\s+/g, ' ').slice(0, 110) + (String(rec.content).length > 110 ? '…' : '') : '（法規資料庫沒有這一條）';
+      return '<div class="kd-art"><div class="kd-art-h"><button class="mem-ref" data-ref="' + esc(a.law + a.article) + '">' + esc(a.article) + (rec && rec.title ? ' ' + esc(rec.title) : '') + '</button>' +
+        '<b class="mem-hot">🔥' + a.count + '</b><span class="pr-meta">近3年 ' + a.recent + '・最近 ' + (a.last || '—') + ' 年</span></div>' +
+        '<div class="kd-art-t">' + esc(txt) + '</div>' +
+        '<div class="pr-acts"><button class="go" data-qids="' + esc(a.ids.join(',')) + '" data-label="' + esc(a.law + a.article) + '">▶ 練習 ' + a.count + ' 題</button></div></div>';
+    }).join('')).join('');
+    return '<details class="kd-law card"' + (li === 0 ? ' open' : '') + '><summary>' + esc(L.law) + '　<span class="pr-meta">' + L.n + ' 題・' + L.arts.length + ' 條</span></summary>' + body + '</details>';
+  }).join('');
+  return h;
+}
+
+// v4.76 升官等申論科目「✍️ 申論題」：歷屆申論題依年度列出，可整年或全部練習（作答畫面、自評照申論練習）
+async function _rEssay(s){
+  const exName = _EXAM_LABEL[_cur.exam];
+  const qs = (await da('questions')).filter(q => q.exam === exName && q.subject === s.name && q.type === 'es' && !(q.tags||[]).includes('猜題'));
+  if(!qs.length) return '<div class="mem-empty">題庫沒有這一科的申論題</div>';
+  const by = {};
+  qs.forEach(q => (by[q.year] || (by[q.year] = [])).push(q));
+  const years = Object.keys(by).sort((a, b) => b - a);
+  let h = '<div class="mem-prog">' + esc(exName) + '「' + esc(s.name) + '」是申論題（題庫 ' + qs.length + ' 題，只有少數標了法條），所以不做法條排名，直接練歷屆題。看完參考答案可以自評掌握程度，會記進「考前衝刺」。</div>' +
+    '<div class="mem-tools"><button class="btn bp" data-qids="' + esc(qs.map(q => String(q.id)).join(',')) + '" data-label="' + esc(exName + ' ' + s.name + ' 申論') + '" style="flex:1">▶ 練全部 ' + qs.length + ' 題</button></div>';
+  h += years.map(y => '<div class="cc"><div class="ct">' + esc(y) + ' 年（' + by[y].length + ' 題）　<button class="btn bg" data-qids="' + esc(by[y].map(q => String(q.id)).join(',')) + '" data-label="' + esc(y + ' 年 ' + s.name) + '" style="padding:3px 10px;font-size:12px">▶ 練這一年</button></div>' +
+    by[y].sort((a, b) => (+a.num || 0) - (+b.num || 0)).map(q => '<div class="kd-es">' + esc(String(q.stem || '').slice(0, 120)) + (String(q.stem || '').length > 120 ? '…' : '') + '</div>').join('') + '</div>').join('');
   return h;
 }
 

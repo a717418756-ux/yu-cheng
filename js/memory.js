@@ -34,7 +34,10 @@ const TAG_CLS = { '必考':'must', '易錯':'trap', '口訣':'mn', '新法':'new
 
 let _index = null;          // index.json
 const _subj = {};           // id → 科目資料
-let _cur = { sid:'police', tab:'pr:articles', recall:false, cardOnlyWeak:false, cardIdx:0, cardFlip:false, cardCh:'', exam:'二技', ks:'police', crim:'criminal' };
+let _cur = { sid:'police', tab:'pr:articles', recall:false, cardOnlyWeak:false, cardIdx:0, cardFlip:false, cardCh:'', exam:'二技', ks:'police', crim:'criminal', dept:'行政' };
+// v4.76 二技依學系考不同科目（115 學年度簡章）：行政警察學系＝國文與憲法、英文、警察勤務、警察法規；
+//   刑事警察學系＝國文與憲法、英文、刑法與刑事訴訟法（犯罪心理學與犯罪剖繪題庫沒有）。期限時效（警法＋行政法）跟著警察法規，只列行政警察
+const DEPT = { '行政':['police', 'const', 'duty', 'deadline', 'chinese', 'english'], '刑事':['crim', 'const', 'chinese', 'english'] };
 // v4.74 考點記憶庫的科目（考試的科目名＝題庫 subject）：mem＝對到的記憶庫科目；packOnly＝只有二技預測資料包的題型分析（國文、英文）
 const KSUBJ = [
   { id:'police',   name:'警察法規',         ex:'警察法規',         mem:['police'] },
@@ -54,9 +57,10 @@ try{
   if(KSUBJ.some(x => x.id === st.ks)) _cur.ks = st.ks;
   if(typeof st.tab === 'string') _cur.tab = st.tab;
   if(st.crim === 'criminal' || st.crim === 'procedure') _cur.crim = st.crim;
+  if(st.dept === '行政' || st.dept === '刑事') _cur.dept = st.dept;
 }catch(e){}
 function _saveState(){
-  try{ localStorage.setItem('memState', JSON.stringify({ exam:_cur.exam, ks:_cur.ks, tab:_cur.tab, crim:_cur.crim })); }catch(e){}
+  try{ localStorage.setItem('memState', JSON.stringify({ exam:_cur.exam, ks:_cur.ks, tab:_cur.tab, crim:_cur.crim, dept:_cur.dept })); }catch(e){}
 }
 const _EXAM_NAME = { '二技':'警大二技', '警佐':'警佐班', '升官':'升官等' };
 const _EXAM_KEY = { '二技':'e2', '警佐':'zuo', '升官':'up' };
@@ -265,12 +269,20 @@ function _renderExam(){
   const box = document.getElementById('mem-exam'); if(!box) return;
   box.innerHTML = EXAMS.map(([k, t]) =>
     '<button class="' + (k === _cur.exam ? 'on' : '') + '" data-mexam="' + k + '">' + t + '</button>').join('');
+  // 二技：選學系
+  const dp = document.getElementById('mem-dept');
+  if(dp){
+    dp.hidden = _cur.exam !== '二技';
+    dp.innerHTML = [['行政', '行政警察學系'], ['刑事', '刑事警察學系']].map(([k, t]) =>
+      '<button class="' + (k === _cur.dept ? 'on' : '') + '" data-mdept="' + k + '">' + t + '</button>').join('');
+  }
 }
 // 這個考試真的有的科目：題庫裡有這個考試、這一科的題目（國文、英文只有二技有題型分析；期限時效跨科，三個考試都有）
 async function _subjList(){
   const st = await examStats(), sj = st[_EXAM_KEY[_cur.exam]].bySubj;
   const out = [];
   for(const k of KSUBJ){
+    if(_cur.exam === '二技' && !DEPT[_cur.dept].includes(k.id)) continue;   // 二技只列這個學系的考科
     if(!k.ex){ out.push(k); continue; }
     if(!(sj[k.ex] && sj[k.ex].n)) continue;
     if(k.packOnly){ const v = window.predictViews ? await predictViews(_cur.exam, k.ex) : []; if(!v.length) continue; }
@@ -357,9 +369,14 @@ function _rTree(d){
   const legend = '<div class="mem-legend"><span class="mem-tag must">必考</span><span class="mem-tag trap">易錯</span><span class="mem-tag mn">口訣</span><span class="mem-tag new">新法</span><span class="mem-hot">🔥N</span>＝' + exName + '考過題數（依題庫每題的關聯法條）・點 🔥 練那幾題・點法條看條文</div>';
   return tools + intro + legend + d.chapters.map((ch, i) =>
     '<details class="mem-ch"' + (i===0?' open':'') + ' id="mem-ch-' + ch.id + '">' +
-      '<summary><span class="mem-ch-t">' + esc(ch.title) + '</span>' + (ch.lead ? '<span class="mem-ch-lead">' + esc(ch.lead) + '</span>' : '') + '</summary>' +
+      '<summary><span class="mem-ch-t">' + esc(ch.title) + '</span>' + _rareTag(d, ch) + (ch.lead ? '<span class="mem-ch-lead">' + esc(ch.lead) + '</span>' : '') + '</summary>' +
       '<div class="mem-tree">' + _rNodes(ch.tree, ch.id) + '</div>' +
     '</details>').join('');
+}
+// v4.76 二技、警佐班的「國文與憲法」近年幾乎只考憲法：法學緒論章節標「近年少考」（升官等的法學知識仍有三分之一是法學緒論，不標）
+function _rareTag(d, ch){
+  if(d.id !== 'constitution' || !/法學緒論/.test(ch.title || '') || !(_cur.exam === '二技' || _cur.exam === '警佐')) return '';
+  return '<span class="mem-rare" title="依題庫：二技 107 年起憲法每年 20 題、112 年後幾乎沒有法學緒論；警佐班 114、115 年也幾乎沒有">' + _EXAM_NAME[_cur.exam] + '近年少考</span>';
 }
 function _rNodes(nodes, path){
   return '<ul>' + (nodes||[]).map((n, i) => {
@@ -881,6 +898,8 @@ function _initDelegation(){
     if(mx){ _cur.exam = mx.dataset.mexam; _chap = null; _clearSearch(); (async () => { _renderExam(); await _renderSubjChips(); await _renderTabs(); await _renderBody(); })(); return; }
     const ksb = e.target.closest('[data-ksubj]');
     if(ksb){ _cur.ks = ksb.dataset.ksubj; _cur.cardIdx = 0; _cur.cardFlip = false; _cur.cardCh = ''; _clearSearch(); (async () => { await _renderSubjChips(); await _renderTabs(); await _renderBody(); })(); return; }
+    const dpb = e.target.closest('[data-mdept]');
+    if(dpb){ _cur.dept = dpb.dataset.mdept; _chap = null; _clearSearch(); (async () => { _renderExam(); await _renderSubjChips(); await _renderTabs(); await _renderBody(); })(); return; }
     const cr = e.target.closest('[data-crim]');
     if(cr){ _cur.crim = cr.dataset.crim; _cur.cardIdx = 0; _cur.cardFlip = false; _cur.cardCh = ''; _renderBody(); return; }
     const ref = e.target.closest('.mem-ref[data-ref]');
