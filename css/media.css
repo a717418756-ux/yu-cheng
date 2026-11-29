@@ -1293,3 +1293,5 @@ a.zpanel-row{text-decoration:none;color:inherit}
 .yp-qb{ display:flex; gap:4px; flex:none; }
 .yt-menu .yp-qb button{ width:auto; min-width:36px; padding:6px 8px; margin:0; font-size:12px; }
 .yp-qe{ font-size:13px; color:var(--t2); padding:10px 20px; line-height:1.6; }
+/* v4.77 長按封面改名稱：不要跳出系統的選字、圖片選單 */
+.media-hcard{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}

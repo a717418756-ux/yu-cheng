@@ -238,10 +238,21 @@ function _mkHScrollSection(title, type, items, showMore=true, featured=false){
 }
 
 // 音頻卡片（橫向捲動用：黑膠唱片縮圖 + 名稱）
+// v4.77 主畫面的封面卡片：長按（或滑鼠右鍵）開「編輯名稱、分類」；長按後放開不會播放
+function _lpEdit(div, id, play){
+  let t = null, x0 = 0, y0 = 0, fired = false;
+  const go = () => { if(fired) return; fired = true; clearTimeout(t); try{ navigator.vibrate?.(15); }catch(e){} editMediaInfo(id); };
+  div.addEventListener('pointerdown', e => { fired = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(t); t = setTimeout(go, 550); });
+  div.addEventListener('pointermove', e => { if(Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) clearTimeout(t); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => div.addEventListener(ev, () => clearTimeout(t)));
+  div.addEventListener('contextmenu', e => { e.preventDefault(); go(); });
+  div.onclick = () => { if(fired){ fired = false; return; } play(id); };
+  div.title = '點一下播放，長按改名稱、分類';
+}
 function _mkAudioCard(m){
   const div=document.createElement('div');
   div.className='media-hcard';
-  div.onclick=()=>playAudio(m.id);
+  _lpEdit(div, m.id, playAudio);
   div.innerHTML=`
     <div class="media-hcard-thumb audio" data-mid="${m.id}">
       <div class="media-hcard-vinyl"></div>
@@ -255,7 +266,7 @@ function _mkAudioCard(m){
 function _mkVideoThumbCard(m, isFeatured=false){
   const div=document.createElement('div');
   div.className = isFeatured ? 'media-hcard media-hcard-featured' : 'media-hcard';
-  div.onclick=()=>playVideo(m.id);
+  _lpEdit(div, m.id, playVideo);
   const dur=m.duration?_fmtDur(m.duration):'';
   div.innerHTML=`
     <div class="${isFeatured?'media-hcard-thumb video featured':'media-hcard-thumb video'}" data-mid="${m.id}">
