@@ -625,7 +625,7 @@ function _mkVideoCard(m){
       <button class="mv-fav-btn${m.favorite?' on':''}"
         onclick="toggleMediaFav(${m.id},this)">${m.favorite?'★':'☆'}</button>
     </div>
-    ${m.category||m.ytId?`<div class="mvc-cat">${esc(m.category||'')}${m.ytId&&m.lastPos>5?(m.category?' · ':'')+'看到 '+_fmtDur(m.lastPos):''}${m.ytId?` <button class="yt-edit-mini" onclick="event.stopPropagation();ytEditItem(${m.id})" aria-label="編輯">✎</button>`:''}</div>`:''}`;
+    <div class="mvc-cat">${esc(m.category||'')}${m.ytId&&m.lastPos>5?(m.category?' · ':'')+'看到 '+_fmtDur(m.lastPos):''} <button class="yt-edit-mini" onclick="event.stopPropagation();editMediaInfo(${m.id})" aria-label="編輯名稱、分類">✎</button></div>`;
   return div;
 }
 
@@ -909,6 +909,11 @@ function _openAudioMenu(id){
             🎵 音頻 · ${m.category||'未分類'} · ${_fmtSize(m.fileSize||0)}
           </div>
         </div>
+        <button onclick="document.getElementById('audio-menu-sheet').remove();editMediaInfo(${id})"
+          style="width:100%;padding:14px 20px;text-align:left;background:none;border:none;
+          color:#fff;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:12px">
+          <span>✏️</span>編輯名稱、分類
+        </button>
         <button onclick="confirmDeleteMedia(${id});document.getElementById('audio-menu-sheet').remove()"
           style="width:100%;padding:14px 20px;text-align:left;background:none;border:none;
           color:#ff453a;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:12px">
@@ -1419,6 +1424,11 @@ async function _openVideoMenu(id, btn){
         <span id="vvp-menu-fav-lbl">${_favTxt}</span>
       </button>
       <div style="height:1px;background:rgba(255,255,255,0.06);margin:4px 0"></div>
+        <button onclick="document.getElementById('video-menu-sheet').remove();editMediaInfo(${id})"
+          style="width:100%;padding:14px 20px;text-align:left;background:none;border:none;
+          color:var(--t0);font-size:14px;cursor:pointer;display:flex;align-items:center;gap:12px">
+          <span>✏️</span>編輯名稱、分類
+        </button>
       <button onclick="confirmDeleteMedia(${id});document.getElementById('video-menu-sheet').remove()"
         style="width:100%;padding:14px 20px;text-align:left;background:none;border:none;
         color:var(--red);font-size:14px;cursor:pointer;display:flex;align-items:center;gap:12px">
@@ -1826,6 +1836,10 @@ async function openMediaDetail(id){
         </div>
       </div>
       <div style="height:1px;background:rgba(255,255,255,0.06);margin:0 0 8px"></div>
+      <button onclick="document.getElementById('media-detail-ov').remove();editMediaInfo(${id})"
+        style="display:flex;align-items:center;justify-content:center;gap:8px;
+        width:100%;padding:12px 20px;background:none;border:none;
+        color:var(--acc);font-size:14px;font-weight:700;cursor:pointer">✏️ 編輯名稱、分類</button>
       <button onclick="document.getElementById('media-detail-ov').remove()"
         style="display:flex;align-items:center;justify-content:center;gap:8px;
         width:100%;padding:12px 20px;background:none;border:none;
@@ -1835,6 +1849,45 @@ async function openMediaDetail(id){
     </div>`;
   ov.onclick=e=>{if(e.target===ov)ov.remove();};
   document.body.appendChild(ov);
+}
+
+// v4.77 編輯名稱、分類：下載的、自己加進來的檔案都能改（只存 YouTube 連結的那種用原本的編輯畫面，多了筆記、放在影片／音樂）
+async function editMediaInfo(id){
+  const m = await dg('leisuremedia', id); if(!m){ toast('找不到'); return; }
+  if(m.ytId && !m.blob && typeof ytEditItem === 'function') return ytEditItem(id);
+  document.getElementById('media-edit-ov')?.remove();
+  const cats = [...new Set((_M.allMedia || []).map(x => x.category).filter(Boolean))];
+  const ov = document.createElement('div');
+  ov.id = 'media-edit-ov';
+  ov.className = 'media-ov-sheet z700-d';
+  ov.innerHTML = `
+    <div class="yt-sheet yt-edit">
+      <div class="yt-sheet-hd"><div class="yt-sheet-title">編輯</div>
+        <button class="yt-x" onclick="document.getElementById('media-edit-ov').remove()" aria-label="關閉">✕</button></div>
+      <label class="yt-lb">名稱</label>
+      <input id="mde-title" class="finput" value="${esc(m.title || '')}">
+      <label class="yt-lb">分類（同分類會依序連續播放，可當播放清單）</label>
+      <input id="mde-cat" class="finput" list="mde-cats" value="${esc(m.category || '')}" placeholder="例：英文聽力、讀書音樂">
+      <datalist id="mde-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+      <div class="yt-edit-btns"><button class="yt-btn pri" onclick="_saveMediaInfo(${id})">儲存</button></div>
+    </div>`;
+  ov.onclick = e => { if(e.target === ov) ov.remove(); };
+  document.body.appendChild(ov);
+  setTimeout(() => document.getElementById('mde-title')?.focus(), 50);
+}
+async function _saveMediaInfo(id){
+  const title = document.getElementById('mde-title')?.value.trim(), category = document.getElementById('mde-cat')?.value.trim() || '';
+  if(!title){ toast('請填寫名稱'); return; }
+  try{
+    const m = await dg('leisuremedia', id); if(!m){ toast('找不到'); return; }
+    m.title = title; m.category = category;
+    await dp('leisuremedia', m);
+    const x = (_M.allMedia || []).find(x => x.id === id);
+    if(x){ x.title = title; x.category = category; }
+    document.getElementById('media-edit-ov')?.remove();
+    _renderMediaPage();
+    toast('已更新');
+  }catch(e){ logError('_saveMediaInfo', e); toast('儲存失敗：' + e.message); }
 }
 
 async function _detailToggleFav(id, btn){

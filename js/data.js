@@ -2917,9 +2917,12 @@ async function applyExamFixes(){  try{
   const qs = await da('questions');
   const h = s => { let x = 0; for(const c of (s||'')) x = (x * 31 + c.codePointAt(0)) >>> 0; return x; };
   const work = new Map(), lines = [], skipped = [], lawFx = [];
+  // v4.77 考試別更正（relabel）：題庫標錯考試的題目改考試別。更正項目仍用舊考試別寫，比對時新舊都認
+  const RL = fx.relabel || [];
+  const exOk = (fe, y, qe) => qe === fe || RL.some(r => r.from === fe && r.years.includes(y) && r.to === qe);
   for(const f of fx.fixes){
     if(f.lawContent || f.lawNew){ lawFx.push(f); continue; }
-    const q = qs.find(q => q.exam === f.exam && String(q.year) === f.year && q.subject === f.subject &&
+    const q = qs.find(q => exOk(f.exam, f.year, q.exam) && String(q.year) === f.year && q.subject === f.subject &&
       (f.groupId ? (q.groupId === f.groupId && q.groupOrder === f.groupOrder) : String(q.num) === f.num));
     if(!q) continue;
     // 同一題可能有好幾筆更正（換解析＋補法條…）：累加在同一份工作副本上，避免後一筆蓋掉前一筆
@@ -2961,6 +2964,20 @@ async function applyExamFixes(){  try{
     if(f.setNum && String(n.num) === (f.numFrom || '')){ n.num = f.setNum; changed = true; lines.push(f.year + ' ' + f.exam + ' ' + f.subject + '：補題號 ' + f.setNum); }
     if(changed) work.set(q.id, n);
   }
+  for(const r of RL){
+    const by = {};
+    for(const q of qs){
+      const y = String(q.year);
+      if(q.exam !== r.from || !r.years.includes(y)) continue;
+      const n = work.get(q.id) || Object.assign({}, q);
+      n.exam = r.to; work.set(q.id, n);
+      (by[y] || (by[y] = [])).push(q.subject);
+    }
+    Object.keys(by).sort().forEach(y => {
+      const c = {}; by[y].forEach(s => c[s] = (c[s] || 0) + 1);
+      lines.push(y + ' ' + r.from + '：考試別改為「' + r.to + '」' + by[y].length + ' 題（' + Object.entries(c).map(([s, n]) => s + ' ' + n).join('、') + '）');
+    });
+  }
   const upd = [...work.values()];
   // 法規資料庫：以圖片存的表格改成可搜尋的文字。只換仍是原本那張圖的（你換過圖或改過字就不動）
   const lawUpd = [], lawAdd = [];
@@ -2999,12 +3016,13 @@ async function applyExamFixes(){  try{
   }
   if(!upd.length && !lawUpd.length && !lawAdd.length){ toast('題庫已是最新的官方答案，不需更正'); return; }
   // 先給分類統計，再列細項：答案有變的排最前面（最需要看），補解析、補法條排後面；視窗內文可捲
-  const kind = l => /：答案 /.test(l) ? 0 : /官方另接受|一律給分/.test(l) ? 1 : /補關聯法條/.test(l) ? 3 : /補題號/.test(l) ? 4 : /改為文字表格|法規資料庫/.test(l) ? 5 : 2;
-  const kn = ['答案更正', '官方另接受答案／一律給分', '解析更新或補充', '補關聯法條', '補題號', '法規資料庫（新增、改為文字）'];
+  const kind = l => /：答案 /.test(l) ? 0 : /官方另接受|一律給分/.test(l) ? 1 : /：考試別改為/.test(l) ? 6 : /補關聯法條/.test(l) ? 3 : /補題號/.test(l) ? 4 : /改為文字表格|法規資料庫/.test(l) ? 5 : 2;
+  const kn = ['答案更正', '官方另接受答案／一律給分', '解析更新或補充', '補關聯法條', '補題號', '法規資料庫（新增、改為文字）', '考試別更正（題目、答案不動）'];
   const cnt = kn.map((_, i) => lines.filter(l => kind(l) === i).length);
   const sorted = lines.map((l, i) => [kind(l), i, l]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   const msg = '依官方答案、釋疑結果與解析覆核（' + (fx.date||'') + ' 核對），共 ' + upd.length + ' 題' + (lawUpd.length + lawAdd.length ? '、' + (lawUpd.length + lawAdd.length) + ' 筆法規' : '') + '、' + lines.length + ' 項：\n'
     + kn.map((k, i) => cnt[i] ? '・' + k + ' ' + cnt[i] + ' 項' : '').filter(Boolean).join('\n')
+    + (cnt[6] ? '\n考試別更正的原因：' + RL.map(r => r.why).join('；') : '')
     + '\n作答紀錄保留；你自己改過的答案、解析不會被覆蓋。套用前會先存快照。\n\n── 細項（可往下捲）──\n' + sorted.join('\n')
     + (skipped.length ? '\n\n── 解析你改過、未覆蓋（' + skipped.length + ' 題）──\n' + skipped.join('\n') : '');
   if(!await askConfirm('考古題答案更正（' + (upd.length + lawUpd.length + lawAdd.length) + ' 筆）', msg, '套用')) return;
