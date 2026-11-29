@@ -1405,7 +1405,7 @@ function _ytNPInit(){
   _ytNPInited = true;
   const P = _ytNP();
   P.addListener('state', s => {
-    if(!_YT.npOpen) return;
+    if(!_YT.npOpen || s.mid) return;   // v4.78 有 mid＝影音庫本機檔（media.js 處理）
     // 原生端自己換到下一部（播完、通知列按下一首）：先存上一部看到哪裡，再換畫面上的資訊
     if(s.index !== _YT.qi && _YT.queue[s.index]){
       const prev = _YT.cur;
@@ -1433,6 +1433,7 @@ function _ytNPInit(){
       type:a.audioOnly ? 'audio' : 'video', related:true, embeddable:true });
   });
   P.addListener('error', e => {
+    if(e.mid) return;
     const it = _YT.queue[e.index];
     if(!it || e.index !== _YT.qi) return;
     if(_YT.bg || _YT.float){ toast(e.message + '，跳到下一部'); _ytNP().control({ cmd:'next' }); return; }

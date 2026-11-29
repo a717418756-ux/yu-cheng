@@ -30,6 +30,174 @@ let _vinylTimer = null;   // 黑膠旋轉 animation
 let _sleepTimer = null;   // 睡眠定時器
 
 // ════════════════════════════════════════════════════════════
+// 【v4.78 App 版：影音庫音樂改用原生播放器（YcPlayer，Media3）】
+//   像 Spotify：通知列、鎖定畫面有歌名、封面、播放／暫停、上一首／下一首；
+//   待播清單放在原生端，關螢幕（網頁暫停）照樣接下一首；睡眠定時也在原生端計時。
+//   檔案：音樂存在 App 資料庫（IndexedDB），原生播放器讀不到 → 第一次播時複製一份到 App 暫存區
+//   （cache/ycmedia；超過 600MB 從最久沒播的刪，下次播再複製）。播放畫面、按鈕都照原本的，
+//   只是 _audioEl 換成下面的 _mnShim()（同樣的 currentTime／play／pause…）。瀏覽器版照舊用 <audio>
+// ════════════════════════════════════════════════════════════
+const _MN = { on:false, gen:0, items:[], idx:0, pos:0, dur:0, rate:1, playing:false, stamp:0, lis:false,
+  metaSent:false, shim:null, pending:null, adopt:null, noSeek:false, tick:0, saved:0 };
+const _MN_CHUNK = 768 * 1024;   // 3 的倍數：base64 分段接起來不會錯位
+function _mnP(){
+  const C = window.Capacitor;
+  return (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.YcPlayer && C.Plugins.YcFolder) ? C.Plugins.YcPlayer : null;
+}
+const _mnB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+// 把 Blob 存成原生端的檔案（已經有、大小一樣就不再複製）→ file:// 網址
+async function _mnFile(name, blob){
+  const P = _mnP(), F = window.Capacitor.Plugins.YcFolder;
+  const r = await P.mediaFile({ name });
+  if(r.size && r.size === blob.size) return r.uri;
+  const id = (await F.writeOpen({ uri:r.part })).id;
+  try{ for(let p = 0; p < blob.size; p += _MN_CHUNK) await F.writeChunk({ id, b64:await _mnB64(blob.slice(p, p + _MN_CHUNK)) }); }
+  finally{ await F.writeClose({ id }); }
+  await P.mediaCommit({ name });
+  return r.uri;
+}
+function _mnExt(m){ return (String(m.fileType || (m.mimeType || '').split('/')[1] || 'bin').replace(/[^A-Za-z0-9]/g, '').slice(0, 5) || 'bin').toLowerCase(); }
+async function _mnItem(full){
+  const url = await _mnFile('m' + full.id + '.' + _mnExt(full), full.blob);
+  let art = '';
+  try{
+    const t = full.thumbnail;
+    if(t instanceof Blob) art = await _mnFile('m' + full.id + '_t.jpg', t);
+    else if(typeof t === 'string' && t.startsWith('data:')) art = await _mnFile('m' + full.id + '_t.jpg', await (await fetch(t)).blob());
+    else if(typeof t === 'string' && /^https?:/.test(t)) art = t;
+  }catch(_){}
+  return { mid:String(full.id), url, art, title:full.title || '未命名', artist:full.ytChannel || full.category || 'Y.C. 影音庫', ytId:full.ytSrc || '' };
+}
+// 待播順序：目前這首之後的 → 繞回前面的（隨機播放就打散）；只放有檔案的音樂（YouTube 連結那種不放）
+function _mnOrder(id){
+  const L = _M.playlist.filter(m => m.type === 'audio' && !m.ytId).map(m => m.id), i = L.indexOf(id);
+  let rest = i < 0 ? L.filter(x => x !== id) : [...L.slice(i + 1), ...L.slice(0, i)];
+  if(_M.shuffleMode) rest = rest.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  return rest;
+}
+// 背景把後面 30 首也備好（複製檔案），備好一首就加進原生端的待播清單
+async function _mnFill(gen, id){
+  const P = _mnP();
+  for(const nid of _mnOrder(id).slice(0, 30)){
+    if(gen !== _MN.gen) return;
+    try{
+      const m = await dg('leisuremedia', nid);
+      if(!m || m.ytId || !m.blob || m.type !== 'audio') continue;
+      const x = await _mnItem(m);
+      if(gen !== _MN.gen) return;
+      _MN.items.push(x);
+      await P.setQueue({ items:_MN.items });
+    }catch(e){ logError('_mnFill', e); }
+  }
+  if(gen !== _MN.gen) return;
+  const keep = _MN.items.flatMap(x => [x.url, x.art]).filter(u => u && u.startsWith('file:')).map(u => decodeURIComponent(u.split('/').pop()));
+  P.mediaSweep({ keep, maxMB:600 }).catch(() => {});
+}
+async function _mnStart(full, start){
+  const P = _mnP(), gen = ++_MN.gen;
+  _mnListen();
+  // YouTube 正在用原生播放器：先停掉（同時只播一個）
+  try{ if(typeof _YT !== 'undefined' && _YT.npOpen){ document.getElementById('yt-player-ov')?.remove(); await ytStopBg(); } }catch(_){}
+  let it;
+  try{ it = await _mnItem(full); }
+  catch(e){ logError('_mnStart', e); toast('準備音樂檔失敗：' + (e.message || e)); _MN.playing = false; _setPlayIcon(false); _stopVinylSpin(); return; }
+  if(gen !== _MN.gen || !_MN.on) return;
+  Object.assign(_MN, { items:[it], idx:0, pos:start || 0, dur:full.duration || 0, rate:1, playing:true, stamp:Date.now(), metaSent:false });
+  try{
+    await P.open({ items:[it], index:0, start:start || 0, rate:1, loop:!!_M.loopMode, autoplay:false, rect:{ visible:false },
+      ...(typeof _ytSbNative === 'function' ? _ytSbNative() : {}), ...(window._ypNative?.() || {}) });
+  }catch(e){ toast('播放器開啟失敗：' + (e.message || e)); return; }
+  clearInterval(_MN.tick);
+  _MN.tick = setInterval(() => { if(_MN.on && _MN.playing && _MN.shim && _audioEl === _MN.shim) _MN.shim.ontimeupdate?.(); }, 250);   // 畫面開著時歌詞、進度條順一點
+  _mnFill(gen, full.id);
+}
+function _mnSavePos(){
+  const id = _M.nowId, pos = Math.floor(_MN.shim ? _MN.shim.currentTime : _MN.pos);
+  if(!id) return;
+  dg('leisuremedia', id).then(m => { if(m){ m.lastPos = pos; return dp('leisuremedia', m); } }).catch(() => {});
+}
+function _mnListen(){
+  if(_MN.lis) return;
+  _MN.lis = true;
+  const P = _mnP();
+  P.addListener('state', s => {
+    if(!_MN.on || !s.mid) return;
+    _MN.pos = s.pos; _MN.dur = s.dur || _MN.dur; _MN.playing = s.playing; _MN.stamp = Date.now(); _MN.idx = s.index;
+    // 原生端自己換到下一首（播完、通知列按下一首）：換播放畫面，不重新播
+    if(String(_M.nowId) !== s.mid){
+      if(_MN.adopt === +s.mid) return;   // 正在換
+      _MN.adopt = +s.mid; _MN.dur = s.dur || 0; _MN.metaSent = false;
+      if(_MN.rate !== 1){ _MN.rate = 1; P.control({ cmd:'rate', rate:1 }); }   // 新的一首從 1 倍速（跟畫面上的速度鈕一致）
+      playAudio(+s.mid);
+      return;
+    }
+    const a = _MN.shim; if(!a || _audioEl !== a) return;
+    if(s.dur > 0 && !_MN.metaSent){ _MN.metaSent = true; a.onloadedmetadata?.(); }
+    a.ontimeupdate?.();
+    _setPlayIcon(s.playing);
+    if(s.playing) _startVinylSpin(); else _stopVinylSpin();
+    if(s.ended){ _MN.playing = false; a.onended?.(); }
+    if(s.playing && Date.now() - _MN.saved > 15000){ _MN.saved = Date.now(); _mnSavePos(); }
+  });
+  P.addListener('error', e => {
+    if(!_MN.on || !e.mid) return;
+    const more = _MN.idx < _MN.items.length - 1;
+    toast(e.message + (more ? '，跳到下一首' : ''));
+    if(more) P.control({ cmd:'next' });
+  });
+  P.addListener('sleep', () => {
+    if(!_MN.on) return;
+    _MN.playing = false; _setPlayIcon(false); _stopVinylSpin();
+    const b = document.getElementById('vp-sleep-btn'), l = document.getElementById('vp-sleep-lbl');
+    if(b){ b.dataset.min = '0'; b.style.color = 'rgba(255,255,255,0.35)'; }
+    if(l) l.textContent = '定時';
+  });
+}
+// 跟 <audio> 一樣用法的替身：播放畫面的程式不用改
+function _mnShim(){
+  const P = _mnP();
+  const a = {
+    get currentTime(){ return _MN.pending ? _MN.pending.start : _MN.pos + (_MN.playing ? (Date.now() - _MN.stamp) / 1000 * _MN.rate : 0); },
+    set currentTime(v){
+      v = Math.max(0, +v || 0);
+      if(_MN.pending){ _MN.pending.start = v; return; }
+      if(_MN.noSeek) return;
+      _MN.pos = v; _MN.stamp = Date.now(); P.control({ cmd:'seek', pos:v });
+    },
+    get duration(){ return _MN.dur || NaN; },
+    get paused(){ return _MN.pending ? false : !_MN.playing; },
+    get playbackRate(){ return _MN.rate; },
+    set playbackRate(r){ _MN.pos = a.currentTime; _MN.stamp = Date.now(); _MN.rate = +r || 1; P.control({ cmd:'rate', rate:_MN.rate }); },
+    src:'',
+    play(){
+      if(_MN.pending){ const p = _MN.pending; _MN.pending = null; return _mnStart(p.full, p.start); }
+      _MN.stamp = Date.now(); _MN.playing = true;
+      return P.control({ cmd:'play' }).then(() => {});
+    },
+    pause(){
+      if(_MN.pending){ _MN.pending = null; return; }
+      _MN.pos = a.currentTime; _MN.playing = false;
+      P.control({ cmd:'pause' }).catch(() => {});
+    },
+    getAttribute(){ return null; }, addEventListener(){}, removeEventListener(){},
+    ontimeupdate:null, onloadedmetadata:null, onended:null,
+  };
+  return a;
+}
+// 關掉播放畫面：停掉原生播放器（通知列一起收掉）
+function _mnStop(){
+  if(!_MN.on) return;
+  _MN.on = false; _MN.gen++; _MN.pending = null; _MN.playing = false; _MN.adopt = null;
+  clearInterval(_MN.tick);
+  try{ _mnP().stop(); }catch(_){}
+}
+// 刪掉影音時，暫存區的檔案也刪
+function _mnDrop(ids){
+  const P = _mnP(); if(!P || !ids.length) return;
+  P.mediaSweep({ drop:ids.flatMap(id => ['m' + id + '.', 'm' + id + '_t']) }).catch(() => {});
+}
+
+// ════════════════════════════════════════════════════════════
 // 頁面渲染入口
 // ════════════════════════════════════════════════════════════
 // ════════════════════════════════════════════════════════════
@@ -583,6 +751,7 @@ async function _executeBulk(){
       await dd('leisuremedia', id);
       _M.allMedia = _M.allMedia.filter(x=>x.id!==id);
     }
+    _mnDrop(ids);
     toast(`已刪除 ${ids.length} 項`);
   }
   _M.bulkMode=false; _M.bulkSelected=new Set();
@@ -700,11 +869,20 @@ async function playAudio(id){
     return;
   }
 
+  // v4.78 App 版：原生播放器（_MN）。原生端自己換到這首（_MN.adopt）：只換畫面，不重播
+  const native = !!_mnP();
+  const adopt = native && _MN.on && _MN.adopt === id;
+  _MN.adopt = null;
   // 停掉舊播放器
-  if(_audioEl){_audioEl.pause();_audioEl.src='';}
+  if(!adopt && _audioEl){_audioEl.pause();_audioEl.src='';}
   _clearVinyl();
+  if(native){
+    _MN.on = true;
+    if(!adopt){ _MN.gen++; _MN.pending = { full, start:0 }; }   // _showVinylPlayer 設好起點、按下播放才真的開
+    _MN.noSeek = adopt;
+  }
 
-  const url=URL.createObjectURL(full.blob);
+  const url=native ? '' : URL.createObjectURL(full.blob);
 
   // 顯示黑膠播放器
   // thumbnail 可能是 Blob（新）或 base64 字串（舊），統一轉為可顯示的 URL
@@ -715,7 +893,9 @@ async function playAudio(id){
     meta = {...meta, thumbnail: full.thumbnail};
   }
   _showVinylPlayer(meta, url, full);
-  if(full.ytSrc && typeof ytSbAttach==='function') ytSbAttach(_audioEl, full.ytSrc);   // v4.56 自動跳過業配（SponsorBlock）
+  _MN.noSeek = false;
+  if(adopt){ _setPlayIcon(_MN.playing); if(_MN.playing) _startVinylSpin(); else _stopVinylSpin(); }
+  if(!native && full.ytSrc && typeof ytSbAttach==='function') ytSbAttach(_audioEl, full.ytSrc);   // v4.56 自動跳過業配（SponsorBlock）；App 版在原生端跳
 
   // 更新播放記錄
   full.lastPlay=Date.now();
@@ -851,7 +1031,7 @@ function _showVinylPlayer(meta, url, full){
 
   document.body.appendChild(ov);
 
-  _audioEl=document.getElementById('vp-audio');
+  _audioEl = _MN.on ? (_MN.shim = _mnShim()) : document.getElementById('vp-audio');
   if(lastPos>3) _audioEl.currentTime=lastPos;
   ov._urls=[];
   _vpLyrInit(full);
@@ -877,10 +1057,14 @@ function _showVinylPlayer(meta, url, full){
       _stopVinylSpin();
     }
   };
+  if(_MN.on && !_MN.pending){   // 原生端換首：已經在播，不用再按播放
+    if(_MN.dur){ _MN.metaSent = true; _audioEl.onloadedmetadata(); }
+    return;
+  }
   _audioEl.play().then(()=>{
     _setPlayIcon(true);
     _startVinylSpin();
-    _setupMediaSession(meta);
+    if(!_MN.on) _setupMediaSession(meta);   // App 版的通知列由原生端顯示
   }).catch(()=>{});
 }
 
@@ -1100,8 +1284,9 @@ function closeVinylPlayer(){
       if(m){m.lastPos=pos;dp('leisuremedia',m);}
     }).catch(()=>{});
     _audioEl.pause();
-    URL.revokeObjectURL(_audioEl.src);
+    if(_audioEl.src) URL.revokeObjectURL(_audioEl.src);
   }
+  _mnStop();
   _clearVinyl();
   (ov._urls||[]).forEach(u=>URL.revokeObjectURL(u));
   _VPL.cues=[]; _VPL.on=-1;
@@ -1157,6 +1342,7 @@ function _setPlayIcon(playing){
   }
 }
 function _vpPrev(){
+  if(_MN.on && !_M.shuffleMode && _MN.idx > 0){ _mnP().jump({ index:_MN.idx - 1, start:0 }); return; }
   if(_M.playlist.length<2) return;
   if(_M.shuffleMode){
     let prev;
@@ -1169,6 +1355,7 @@ function _vpPrev(){
   playAudio(_M.playlist[_M.playIdx].id);
 }
 function _vpNext(){
+  if(_MN.on && !_M.loopMode && _MN.idx < _MN.items.length - 1){ _mnP().control({ cmd:'next' }); return; }
   if(!_M.playlist.length) return;
   if(_M.playlist.length===1){ 
     // 只有一首：循環模式重播，否則停止
@@ -1195,6 +1382,7 @@ function _vpNext(){
 function _vpToggleLoop(btn){
   _M.loopMode = !_M.loopMode;
   if(_M.loopMode) _M.shuffleMode = false; // 互斥
+  if(_MN.on) _mnP().control({ cmd:'loop', loop:_M.loopMode });
   btn.style.color = _M.loopMode ? '#fff' : 'rgba(255,255,255,0.35)';
   // 同步隨機按鈕
   const sh = document.getElementById('vp-shuffle-btn');
@@ -1204,6 +1392,12 @@ function _vpToggleLoop(btn){
 function _vpToggleShuffle(btn){
   _M.shuffleMode = !_M.shuffleMode;
   if(_M.shuffleMode) _M.loopMode = false;
+  if(_MN.on && _MN.items[_MN.idx]){   // 原生端的待播清單照新的順序重排
+    const P = _mnP(), cur = _MN.items[_MN.idx], gen = ++_MN.gen;
+    _MN.items = [cur]; _MN.idx = 0;
+    P.control({ cmd:'loop', loop:false });
+    P.setQueue({ items:_MN.items, index:0 }).then(() => _mnFill(gen, +cur.mid)).catch(() => {});
+  }
   btn.style.color = _M.shuffleMode ? '#fff' : 'rgba(255,255,255,0.35)';
   const lp = document.getElementById('vp-loop-btn');
   if(lp) lp.style.color = 'rgba(255,255,255,0.35)';
@@ -1226,6 +1420,12 @@ function _vpSleepTimer(btn){
   btn.dataset.min=nxt;
   if(_sleepTimer){clearTimeout(_sleepTimer);_sleepTimer=null;}
   const lbl = document.getElementById('vp-sleep-lbl');
+  if(_MN.on){   // App 版在原生端計時（關螢幕也準）
+    _mnP().control({ cmd:'sleep', ms:nxt * 60000 });
+    if(lbl) lbl.textContent = nxt > 0 ? nxt + '分' : '定時';
+    btn.style.color = nxt > 0 ? '#fff' : 'rgba(255,255,255,0.35)';
+    return;
+  }
   if(nxt>0){
     if(lbl){ lbl.textContent=nxt+'分'; }
     btn.style.color='#fff';
@@ -1928,6 +2128,7 @@ async function toggleMediaFav(id,btn){
 async function confirmDeleteMedia(id){
   if(!await askConfirm('刪除影音', '確定刪除？此操作無法復原。', '刪除')) return;
   await dd('leisuremedia',id);
+  _mnDrop([id]);
   _M.allMedia=_M.allMedia.filter(m=>m.id!==id);
   _renderMediaPage();toast('已刪除');
   document.getElementById('media-detail-ov')?.remove();
