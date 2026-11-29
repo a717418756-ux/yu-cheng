@@ -111,9 +111,10 @@ async function _mnStart(full, start){
   _MN.tick = setInterval(() => { if(_MN.on && _MN.playing && _MN.shim && _audioEl === _MN.shim) _MN.shim.ontimeupdate?.(); }, 250);   // 畫面開著時歌詞、進度條順一點
   _mnFill(gen, full.id);
 }
-function _mnSavePos(){
-  const id = _M.nowId, pos = Math.floor(_MN.shim ? _MN.shim.currentTime : _MN.pos);
+function _mnSavePos(id, pos){
+  if(id == null){ id = _M.nowId; pos = Math.floor(_MN.shim ? _MN.shim.currentTime : _MN.pos); }
   if(!id) return;
+  if(_MN.dur && pos > _MN.dur - 5) pos = 0;   // 快聽完的：下次從頭
   dg('leisuremedia', id).then(m => { if(m){ m.lastPos = pos; return dp('leisuremedia', m); } }).catch(() => {});
 }
 function _mnListen(){
@@ -126,6 +127,7 @@ function _mnListen(){
     // 原生端自己換到下一首（播完、通知列按下一首）：換播放畫面，不重新播
     if(String(_M.nowId) !== s.mid){
       if(_MN.adopt === +s.mid) return;   // 正在換
+      if(_M.nowId) _mnSavePos(_M.nowId, 0);   // 上一首播完或跳過了：下次從頭
       _MN.adopt = +s.mid; _MN.dur = s.dur || 0; _MN.metaSent = false;
       if(_MN.rate !== 1){ _MN.rate = 1; P.control({ cmd:'rate', rate:1 }); }   // 新的一首從 1 倍速（跟畫面上的速度鈕一致）
       playAudio(+s.mid);
