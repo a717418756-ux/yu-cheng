@@ -89,7 +89,7 @@ async function predictViews(exam, name){
   if(exam === '升官' && name === '行政法' && sj && sj.arts.size) v.push(['tree', '🌳 考點法條樹']);
   // v4.76 升官等的申論科目（刑法與刑事訴訟法、警察勤務）：題目很少標法條，不做法條排名，改成歷屆申論題
   if(exam === '升官'){
-    const qs = (await da('questions')).filter(q => q.exam === '升官等' && q.subject === name);
+    const qs = (await da('questions')).filter(q => q.exam === '升官等' && q.subject === name && (kdIncSr() || !kdSrScope(q)));
     if(qs.length && qs.filter(q => q.type === 'es').length / qs.length >= 0.5){
       for(let i = v.length - 1; i >= 0; i--) if(v[i][0] === 'articles' || v[i][0] === 'laws') v.splice(i, 1);
       v.unshift(['essay', '✍️ 申論題']);
@@ -190,7 +190,16 @@ async function _bankRows(s, kind){
 }
 function _srcNote(ex, sj){
   return '<div class="mem-prog">依題庫 ' + esc(ex.exam) + ' 的考古題統計：本科 ' + sj.n + ' 題，其中 ' + sj.linked + ' 題有標關聯法條（其餘多是觀念、學理題，不列入）；' +
-    '近3年＝' + ex.recent.join('、') + ' 年。題庫更正後會自動更新。</div>' + _oldNote(ex);
+    '近3年＝' + ex.recent.join('、') + ' 年。題庫更正後會自動更新。</div>' + _oldNote(ex) + (_cur.exam === '升官' && _host ? _srNote((ex.srEx || {})[_host.name] || 0) : '');
+}
+// v4.77 題庫「升官等」偶數年是公務、關務人員升官等考試（薦任）：預設不算進警正升官等，可切換
+function _srNote(n){
+  if(_cur.exam !== '升官') return '';
+  const inc = kdIncSr();
+  if(!n && !inc) return '';
+  return '<div class="mem-prog">📅 題庫標「升官等」的 <b>106、108、110、112、114 年</b>，考卷卷頭是「公務、關務人員升官等考試（薦任）」，不是警正升官等（警正只在奇數年）。' +
+    (inc ? '目前<b>包含</b>這些偶數年的題目。' : '已排除這一科偶數年的 <b>' + n + '</b> 題。') +
+    ' <button class="btn bg" data-act="incsr" style="padding:3px 10px;font-size:12px">' + (inc ? '改成排除' : '改成包含') + '</button></div>';
 }
 // v4.75 二技警察法規：108 學年度起不考行政執行法 → 105–107 年只考行政執行法的題目預設排除，可切換
 function _oldNote(ex){
@@ -486,7 +495,7 @@ async function _rBankPoints(kind){
   const src = (_packSubj('警察勤務').points || {})[kind];
   if(!src) return '<div class="mem-empty">沒有名詞清單</div>';
   const exName = _EXAM_LABEL[_cur.exam];
-  const qs = (await da('questions')).filter(q => q.exam === exName && q.subject === '警察勤務' && !(q.tags||[]).includes('猜題'));
+  const qs = (await da('questions')).filter(q => q.exam === exName && q.subject === '警察勤務' && !(q.tags||[]).includes('猜題') && (kdIncSr() || !kdSrScope(q)));
   const txt = q => { const o = q.options; return [q.stem, q.groupStem, Array.isArray(o) ? o.join(' ') : (o && typeof o === 'object') ? Object.values(o).join(' ') : o, q.note, q.answerEs].filter(Boolean).join(' '); };
   const T = qs.map(q => ({ q, t:txt(q) }));
   const years = [...new Set(qs.map(q => String(q.year)))].sort(), recent = new Set(years.slice(-3));
@@ -517,7 +526,7 @@ async function _rLawTree(s){
     arr.push(a);
   }
   const laws = [...byLaw.entries()].map(([law, arts]) => ({ law, arts, n:new Set(arts.flatMap(a => a.ids)).size })).sort((a, b) => b.n - a.n);
-  let h = '<div class="mem-prog">依題庫' + esc(ex.exam) + '「' + esc(s.name) + '」考過的條文整理（' + sj.arts.size + ' 條）：法規依題數排、章節依法規資料庫、條文內容是資料庫的原文。🔥＝考過題數，點條號看全文、點練習做那幾題。</div>';
+  let h = _srNote((ex.srEx || {})[s.name] || 0) + '<div class="mem-prog">依題庫' + esc(ex.exam) + '「' + esc(s.name) + '」考過的條文整理（' + sj.arts.size + ' 條）：法規依題數排、章節依法規資料庫、條文內容是資料庫的原文。🔥＝考過題數，點條號看全文、點練習做那幾題。</div>';
   h += laws.map((L, li) => {
     const chap = new Map();
     L.arts.sort((a, b) => a.n - b.n).forEach(a => {
@@ -540,12 +549,13 @@ async function _rLawTree(s){
 // v4.76 升官等申論科目「✍️ 申論題」：歷屆申論題依年度列出，可整年或全部練習（作答畫面、自評照申論練習）
 async function _rEssay(s){
   const exName = _EXAM_LABEL[_cur.exam];
-  const qs = (await da('questions')).filter(q => q.exam === exName && q.subject === s.name && q.type === 'es' && !(q.tags||[]).includes('猜題'));
-  if(!qs.length) return '<div class="mem-empty">題庫沒有這一科的申論題</div>';
+  const qs = (await da('questions')).filter(q => q.exam === exName && q.subject === s.name && q.type === 'es' && !(q.tags||[]).includes('猜題') && (kdIncSr() || !kdSrScope(q)));
+  const srN = kdIncSr() ? 0 : (await da('questions')).filter(q => kdSrScope(q) && q.subject === s.name && q.type === 'es').length;
+  if(!qs.length) return _srNote(srN) + '<div class="mem-empty">題庫沒有這一科的申論題</div>';
   const by = {};
   qs.forEach(q => (by[q.year] || (by[q.year] = [])).push(q));
   const years = Object.keys(by).sort((a, b) => b - a);
-  let h = '<div class="mem-prog">' + esc(exName) + '「' + esc(s.name) + '」是申論題（題庫 ' + qs.length + ' 題，只有少數標了法條），所以不做法條排名，直接練歷屆題。看完參考答案可以自評掌握程度，會記進「考前衝刺」。</div>' +
+  let h = _srNote(srN) + '<div class="mem-prog">' + esc(exName) + '「' + esc(s.name) + '」是申論題（題庫 ' + qs.length + ' 題，只有少數標了法條），所以不做法條排名，直接練歷屆題。看完參考答案可以自評掌握程度，會記進「考前衝刺」。</div>' +
     '<div class="mem-tools"><button class="btn bp" data-qids="' + esc(qs.map(q => String(q.id)).join(',')) + '" data-label="' + esc(exName + ' ' + s.name + ' 申論') + '" style="flex:1">▶ 練全部 ' + qs.length + ' 題</button></div>';
   h += years.map(y => '<div class="cc"><div class="ct">' + esc(y) + ' 年（' + by[y].length + ' 題）　<button class="btn bg" data-qids="' + esc(by[y].map(q => String(q.id)).join(',')) + '" data-label="' + esc(y + ' 年 ' + s.name) + '" style="padding:3px 10px;font-size:12px">▶ 練這一年</button></div>' +
     by[y].sort((a, b) => (+a.num || 0) - (+b.num || 0)).map(q => '<div class="kd-es">' + esc(String(q.stem || '').slice(0, 120)) + (String(q.stem || '').length > 120 ? '…' : '') + '</div>').join('') + '</div>').join('');
@@ -661,6 +671,7 @@ function _bind(page){
     else if(ds.act === 'scopeown'){ _cur.scopeOwn = !_cur.scopeOwn; _rBody(); }
     else if(ds.act === 'scoperel'){ _cur.scopeRel = !_cur.scopeRel; _rBody(); }
     else if(ds.act === 'incold'){ kdSetIncOld(!kdIncOld()); _rBody(); }
+    else if(ds.act === 'incsr'){ kdSetIncSr(!kdIncSr()); _rBody(); }
     else if(ds.act === 'extall') _practicePool(_scopePools.extAll || [], '警察法延伸考點');
     else if(ds.scopeext) _practicePool((_scopePools.ext || {})[ds.scopeext] || [], ds.scopeext + '（延伸考點）');
     else if(ds.act === 'scopeall'){ const sc = _SCOPES.find(x => x.id === _cur.scope); _practicePool(_scopePools.all, (sc ? sc.name : '考試範圍') + ' 範圍內'); }

@@ -113,16 +113,24 @@ let _incOld = false;
 try{ _incOld = localStorage.getItem('kd_inc_old') === '1'; }catch(e){}
 const kdIncOld = () => _incOld;
 function kdSetIncOld(v){ _incOld = !!v; _stats = null; try{ localStorage.setItem('kd_inc_old', _incOld ? '1' : '0'); }catch(e){} }
+// v4.77 題庫標「升官等」的偶數年（106、108、110、112、114）依考選部考卷卷頭是「公務、關務人員升官等考試（薦任）」，
+//   不是警正升官等（警正只在奇數年）→ 考點記憶庫預設不算，可切換。題庫本身不動
+function kdSrScope(q){ return !!q && q.exam === '升官等' && +q.year % 2 === 0; }
+let _incSr = false;
+try{ _incSr = localStorage.getItem('kd_inc_sr') === '1'; }catch(e){}
+const kdIncSr = () => _incSr;
+function kdSetIncSr(v){ _incSr = !!v; _stats = null; try{ localStorage.setItem('kd_inc_sr', _incSr ? '1' : '0'); }catch(e){} }
 let _stats = null, _statsSrc = null;
 async function examStats(){
   let qs = []; try{ qs = await da('questions'); }catch(e){}
   if(_stats && _statsSrc === qs) return _stats;
   const out = {};
   for(const [k, ex] of Object.entries(_STAT_EXAMS)){
-    const oldEx = {};
+    const oldEx = {}, srEx = {};
     const list = qs.filter(q => {
       if(q.exam !== ex || (q.tags||[]).includes('猜題')) return false;
       if(!_incOld && kdOldScope(q)){ oldEx[q.subject] = (oldEx[q.subject] || 0) + 1; return false; }
+      if(!_incSr && kdSrScope(q)){ srEx[q.subject] = (srEx[q.subject] || 0) + 1; return false; }
       return true;
     });
     const years = [...new Set(list.map(q => String(q.year || '')).filter(Boolean))].sort((a, b) => a - b);
@@ -151,7 +159,7 @@ async function examStats(){
       }
       for(const law of ls){ bump(laws, law, { law }, q); bump(sj.laws, law, { law }, q); }
     }
-    out[k] = { exam:ex, years, recent:[...recent], total:list.length, linked, arts, laws, bySubj, oldEx };
+    out[k] = { exam:ex, years, recent:[...recent], total:list.length, linked, arts, laws, bySubj, oldEx, srEx };
   }
   _stats = out; _statsSrc = qs;
   return out;
@@ -438,7 +446,7 @@ async function _chapData(d){
   const un = [];
   let qs = []; try{ qs = await da('questions'); }catch(e){}
   const exam = _EXAM_NAME[_cur.exam];   // v4.73：只算這個考試的考古題
-  qs.filter(q => names.includes(q.subject) && !(q.tags||[]).includes('猜題') && (!exam || q.exam === exam) && (_incOld || !kdOldScope(q))).forEach(q => {
+  qs.filter(q => names.includes(q.subject) && !(q.tags||[]).includes('猜題') && (!exam || q.exam === exam) && (_incOld || !kdOldScope(q)) && (_incSr || !kdSrScope(q))).forEach(q => {
     const ks = _refKeys(q.relatedLaws);
     let any = false;
     if(ks.size) chs.forEach(c => { if(hit(c.keys, ks)){ c.exam.push(q); any = true; } });
@@ -972,6 +980,6 @@ function _clearSearch(){
   if(inp && inp.value) inp.value = '';
 }
 
-const Memory = { renderMemory, memSearch, openMemoryAt, memoryKeys, examStats, kdOldScope, kdIncOld, kdSetIncOld };
+const Memory = { renderMemory, memSearch, openMemoryAt, memoryKeys, examStats, kdOldScope, kdIncOld, kdSetIncOld, kdSrScope, kdIncSr, kdSetIncSr };
 Object.assign(window, Memory);
 })();
