@@ -1295,3 +1295,10 @@ a.zpanel-row{text-decoration:none;color:inherit}
 .yp-qe{ font-size:13px; color:var(--t2); padding:10px 20px; line-height:1.6; }
 /* v4.77 長按封面改名稱：不要跳出系統的選字、圖片選單 */
 .media-hcard{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* v4.77.2 歌詞時間微調 */
+.vp-lyr-off{ display:flex; align-items:center; gap:6px; margin:-4px 0 8px; flex-wrap:wrap; }
+.vp-lyr-off span{ font-size:12px; color:rgba(255,255,255,.75); min-width:96px; text-align:center; }
+.vp-lyr-off button{ background:rgba(0,0,0,.25); border:none; color:#fff; border-radius:14px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer; min-height:30px; }
+.vp-lyr-off button.on{ background:#fff; color:#000; }
+.vp-lyr-body.align p{ outline:1px dashed rgba(255,255,255,.35); outline-offset:4px; border-radius:6px; }
+.vp-lyr-tip{ font-size:12px; line-height:1.6; color:rgba(255,255,255,.75); margin:-4px 0 8px; }

@@ -1969,7 +1969,7 @@ function _fmtDur(sec){
 //     ① 下載時一起存的同步歌詞（LRCLIB）或字幕 ② 影片字幕（subs）
 //     ③ 都沒有時，有網路會自動找一次並存起來；也可按「找歌詞」自己改關鍵字
 // ════════════════════════════════════════════════════════════
-const _VPL = { cues:[], on:-1, id:null, src:'', name:'', plain:'' };
+const _VPL = { cues:[], on:-1, id:null, src:'', name:'', plain:'', off:0, align:false };   // off：歌詞時間位移（秒，正＝歌詞往後延），每首存在 lyricsOff
 function _vpLyrFromFull(full){
   if(full.lyrics && (full.lyrics.cues?.length || full.lyrics.plain)) return full.lyrics;
   const sb = (full.subs||[])[0];
@@ -1980,7 +1980,7 @@ function _vpLyrFromFull(full){
   return null;
 }
 function _vpLyrInit(full){
-  _VPL.id = full.id; _VPL.on = -1;
+  _VPL.id = full.id; _VPL.on = -1; _VPL.off = +full.lyricsOff || 0; _VPL.align = false;
   const L = _vpLyrFromFull(full);
   Object.assign(_VPL, L ? { cues:L.cues||[], src:L.src||'', name:L.name||'', plain:L.plain||'' } : { cues:[], src:'', name:'', plain:'' });
   _vpLyrRender();
@@ -1994,11 +1994,15 @@ function _vpLyrRender(){
   const full = card.classList.contains('full');
   const hd = `<div class="vp-lyr-hd"><b>歌詞</b><span>${_VPL.src==='lrclib' ? (_VPL.cues.length ? '同步歌詞' : '歌詞（沒有時間軸）') : _VPL.src==='subs' ? '字幕：' + esc(_VPL.name) : ''}</span>
     <button onclick="_vpLyrSearch()">找歌詞</button>${_VPL.cues.length ? `<button onclick="_vpLyrFull()">${full ? '收起' : '全螢幕'}</button>` : ''}</div>`;
+  // v4.77.2 歌詞時間對不上（MV 前面多了開場、版本不同）：整份往前／往後調，或按「對準」再點正在唱的那一句
+  const offTxt = _VPL.off ? (_VPL.off > 0 ? '歌詞延後 ' : '歌詞提早 ') + Math.abs(_VPL.off).toFixed(1) + ' 秒' : '時間沒調';
+  const offBar = _VPL.cues.length ? `<div class="vp-lyr-off"><button onclick="_vpLyrOff(-0.5)" aria-label="歌詞提早 0.5 秒">−0.5</button><span id="vp-lyr-offt">${offTxt}</span><button onclick="_vpLyrOff(0.5)" aria-label="歌詞延後 0.5 秒">＋0.5</button>` +
+    `<button class="${_VPL.align ? 'on' : ''}" onclick="_vpLyrAlign()">${_VPL.align ? '點正在唱的那句' : '⏱ 對準'}</button>${_VPL.off ? '<button onclick="_vpLyrOff(0)">歸零</button>' : ''}</div>` : '';
   if(_VPL.cues.length){
-    card.innerHTML = hd + `<div class="vp-lyr-body" id="vp-lyr-body">${_VPL.cues.map((c,i)=>`<p data-i="${i}" onclick="_vpLyrSeek(${i})">${esc(c.t)}</p>`).join('')}</div>`;
+    card.innerHTML = hd + offBar + `<div class="vp-lyr-body${_VPL.align ? ' align' : ''}" id="vp-lyr-body">${_VPL.cues.map((c,i)=>`<p data-i="${i}" onclick="_vpLyrSeek(${i})">${esc(c.t)}</p>`).join('')}</div>`;
     _VPL.on = -1; if(_audioEl) _vpLyrTick(_audioEl.currentTime);
   } else if(_VPL.plain){
-    card.innerHTML = hd + `<div class="vp-lyr-body plain">${esc(_VPL.plain).replace(/\n/g,'<br>')}</div>`;
+    card.innerHTML = hd + `<div class="vp-lyr-tip">這份歌詞沒有時間軸，沒辦法跟著唱。按「找歌詞」換一份（有同步的會優先）。</div><div class="vp-lyr-body plain">${esc(_VPL.plain).replace(/\n/g,'<br>')}</div>`;
   } else {
     card.innerHTML = hd + `<div class="vp-lyr-empty">${navigator.onLine ? '這首還沒有歌詞。按「找歌詞」從 LRCLIB 歌詞庫找，找到會存起來，之後離線也看得到。' : '這首還沒有歌詞；連上網路後可以按「找歌詞」。'}</div>`;
   }
@@ -2006,7 +2010,7 @@ function _vpLyrRender(){
 function _vpLyrTick(t){
   if(!_VPL.cues.length) return;
   let k = -1;
-  for(let i=0;i<_VPL.cues.length;i++){ if(_VPL.cues[i].s <= t + 0.15) k = i; else break; }
+  for(let i=0;i<_VPL.cues.length;i++){ if(_VPL.cues[i].s + _VPL.off <= t + 0.15) k = i; else break; }
   if(k === _VPL.on) return;
   _VPL.on = k;
   const body = document.getElementById('vp-lyr-body'); if(!body) return;
@@ -2016,7 +2020,30 @@ function _vpLyrTick(t){
 }
 function _vpLyrSeek(i){
   const c = _VPL.cues[i];
-  if(c && _audioEl){ _audioEl.currentTime = c.s; if(_audioEl.paused){ _audioEl.play(); _setPlayIcon(true); _startVinylSpin(); } }
+  if(c && _audioEl && _VPL.align){   // 對準：這一句＝現在
+    _VPL.align = false;
+    _vpLyrOff(Math.round((_audioEl.currentTime - c.s) * 10) / 10, true);
+    return;
+  }
+  if(c && _audioEl){ _audioEl.currentTime = Math.max(0, c.s + _VPL.off); if(_audioEl.paused){ _audioEl.play(); _setPlayIcon(true); _startVinylSpin(); } }
+}
+// 歌詞時間位移：d＝加減秒數（0＝歸零）；abs＝直接設成 d
+let _vpLyrOffT = null;
+function _vpLyrOff(d, abs){
+  _VPL.off = abs ? d : d === 0 ? 0 : Math.round((_VPL.off + d) * 10) / 10;
+  _VPL.on = -1;
+  _vpLyrRender();
+  toast(_VPL.off ? (_VPL.off > 0 ? '歌詞延後 ' : '歌詞提早 ') + Math.abs(_VPL.off).toFixed(1) + ' 秒（這首會記住）' : '歌詞時間歸零');
+  const id = _VPL.id, off = _VPL.off;
+  clearTimeout(_vpLyrOffT);
+  _vpLyrOffT = setTimeout(async () => {
+    try{ const full = await dg('leisuremedia', id); if(!full) return; full.lyricsOff = off; await dp('leisuremedia', full); }catch(e){ logError('_vpLyrOff', e); }
+  }, 600);
+}
+function _vpLyrAlign(){
+  _VPL.align = !_VPL.align;
+  _vpLyrRender();
+  if(_VPL.align) toast('聽到哪一句，就點那一句歌詞');
 }
 function _vpLyrFull(){
   const card = document.getElementById('vp-lyr-card'); if(!card) return;
@@ -2041,11 +2068,11 @@ async function _vpLyrFetch(id, q, quiet){
     const full = await dg('leisuremedia', id); if(!full) return;
     const L = await ytLyricsFor({ title:full.title, ytChannel:full.ytChannel, duration:full.duration || (_audioEl && _audioEl.duration) || 0, ytId:full.ytSrc }, q || null);
     full.lyricsTried = Date.now();
-    if(L) full.lyrics = L;
+    if(L){ full.lyrics = L; full.lyricsOff = 0; }
     await dp('leisuremedia', full);
     if(_VPL.id !== id) return;
     if(!L){ if(!quiet) toast('歌詞庫找不到，可以改關鍵字再找'); return; }
-    Object.assign(_VPL, { cues:L.cues||[], src:L.src, name:L.name||'', plain:L.plain||'' });
+    Object.assign(_VPL, { cues:L.cues||[], src:L.src, name:L.name||'', plain:L.plain||'', off:0, align:false });
     _vpLyrRender();
     if(!quiet) toast('已載入歌詞，離線也看得到');
   }catch(e){ if(!quiet) toast('歌詞讀取失敗：' + (e.message||e)); }
