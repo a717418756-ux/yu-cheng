@@ -710,9 +710,9 @@ async function _ytEditSheet(m){
       <div class="yt-edit-top"><img src="${_ytThumb(m.ytId)}" alt="" onerror="this.remove()">
         <div class="yt-ch">${esc(m.ytChannel || '')}${m.duration ? '・' + _fmtDur(m.duration) : ''}</div></div>
       <label class="yt-lb">標題</label>
-      <input id="yte-title" class="finput" value="${esc(m.title || '')}">
+      <input autocomplete="off" autocorrect="off" spellcheck="false" id="yte-title" class="finput" value="${esc(m.title || '')}">
       <label class="yt-lb">分類（同分類會依序連續播放，可當播放清單）</label>
-      <input id="yte-cat" class="finput" list="yte-cats" value="${esc(m.category || '')}" placeholder="例：英文聽力、讀書音樂">
+      <input autocomplete="off" autocorrect="off" spellcheck="false" id="yte-cat" class="finput" list="yte-cats" value="${esc(m.category || '')}" placeholder="例：英文聽力、讀書音樂">
       <datalist id="yte-cats">${_ytCats().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <label class="yt-lb">放在</label>
       <div class="yt-seg">
@@ -968,9 +968,9 @@ function _ytDlSheet(it){
       <div class="yt-edit-top"><img src="${_ytThumb(it.ytId)}" alt="" onerror="this.remove()">
         <div class="yt-ch">${esc(it.ytChannel || '')}${it.duration ? '・' + _fmtDur(it.duration) : ''}${_YT.dl.has(it.ytId) ? '・已下載過' : ''}</div></div>
       <label class="yt-lb">標題</label>
-      <input id="ytd-title" class="finput" value="${esc(it.title || '')}">
+      <input autocomplete="off" autocorrect="off" spellcheck="false" id="ytd-title" class="finput" value="${esc(it.title || '')}">
       <label class="yt-lb">分類</label>
-      <input id="ytd-cat" class="finput" list="ytd-cats" value="${esc(it.category || '')}" placeholder="例：英文聽力、讀書音樂">
+      <input autocomplete="off" autocorrect="off" spellcheck="false" id="ytd-cat" class="finput" list="ytd-cats" value="${esc(it.category || '')}" placeholder="例：英文聽力、讀書音樂">
       <datalist id="ytd-cats">${_ytCats().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <label class="yt-lb">格式與畫質</label>
       <div id="ytd-opts" class="ytd-opts"><div class="yt-ch">讀取可下載的格式…</div></div>

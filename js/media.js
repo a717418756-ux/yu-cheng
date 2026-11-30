@@ -1553,6 +1553,66 @@ function openVpPlaylist(){
 // ════════════════════════════════════════════════════════════
 // 【影片播放器】
 // ════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════
+// 【v4.79 影片播放器】自己做的控制列（原本是瀏覽器內建的陽春控制列）
+//   畫面：上面是影片，下面是名稱、收藏／編輯、「接著看」清單；按 ⛶ 或手機轉橫向＝全螢幕
+//   操作：點一下顯示／收起控制列（播放中 3 秒自動收）；左右兩側點兩下倒退／快轉 10 秒（連點再加）；
+//         長按畫面 2 倍速（放開恢復）；進度條可拖曳；速度、字幕、循環、子母畫面；
+//         播完自動接下一部（同分類優先，可關）；看到哪裡會記住（最後 5 秒內關掉下次從頭）
+// ════════════════════════════════════════════════════════════
+const _VV = { id:0, el:null, url:'', hideT:0, tapT:0, lastTap:0, lastX:0, combo:0, fxT:0, holdT:0, holding:false,
+  saved:0, fs:false, rates:[0.75, 1, 1.25, 1.5, 1.75, 2], rate:1, auto:true, next:[], endT:0, cc:-1, drag:false };
+try{ _VV.auto = localStorage.getItem('vv_auto') !== '0'; }catch(_){}
+const _VVI = {
+  play:'<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>',
+  pause:'<svg viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" fill="currentColor"/></svg>',
+  replay:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><path d="M4 4v4.5h4.5"/><text x="12.2" y="15.6" font-size="7.2" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">10</text></svg>',
+  fwd:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5"/><path d="M20 4v4.5h-4.5"/><text x="11.8" y="15.6" font-size="7.2" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui,sans-serif">10</text></svg>',
+  down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  more:'<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/></svg>',
+  fs:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  fsx:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+  cc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 1 0 0 3.6M17 10.2a2.4 2.4 0 1 0 0 3.6" stroke-linecap="round"/></svg>',
+  loop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>',
+  pip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>',
+  next:'<svg viewBox="0 0 24 24"><path d="M6 5.5v13L15 12zM16.5 5.5h2.5v13h-2.5z" fill="currentColor"/></svg>',
+};
+const _vvT = s => { s = Math.max(0, Math.floor(+s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+// 接著看：同分類的排前面，再來其他影片（都照影音庫的順序、從目前這部的下一部繞回來）
+function _vvNextList(id){
+  const all = (_M.allMedia || []).filter(m => m.type === 'video' && !m.ytId);
+  const i = all.findIndex(m => m.id === id), cur = all[i];
+  const order = i < 0 ? all : [...all.slice(i + 1), ...all.slice(0, i)];
+  const cat = cur?.category || '';
+  return [...order.filter(m => cat && m.category === cat), ...order.filter(m => !cat || m.category !== cat)];
+}
+// 關掉目前這部（存看到哪、釋放檔案）
+async function _vvTeardown(){
+  const v = _VV.el, id = _VV.id;
+  clearTimeout(_VV.hideT); clearTimeout(_VV.tapT); clearTimeout(_VV.endT); clearTimeout(_VV.holdT); clearTimeout(_VV.fxT);
+  _VV.el = null; _VV.id = 0;
+  if(v){
+    try{ v.pause(); }catch(_){}
+    if(id) await _vvSavePos(id, v);
+    if(_VV.url){ URL.revokeObjectURL(_VV.url); _VV.url = ''; }
+    v.querySelectorAll('track').forEach(t => { try{ URL.revokeObjectURL(t.src); }catch(_){} });
+    try{ if(document.pictureInPictureElement === v) await document.exitPictureInPicture(); }catch(_){}
+  }
+  const ov = document.getElementById('video-player-ov');
+  if(ov){ if(ov._kd) document.removeEventListener('keydown', ov._kd, true); ov.remove(); }
+  if(_VV.fs){   // 全螢幕中關掉：轉回直向
+    _VV.fs = false;
+    try{ const NP = window.Capacitor?.Plugins?.YcPlayer; if(window.Capacitor?.isNativePlatform?.() && NP?.setOrientation) NP.setOrientation({ mode:'auto' }).catch(()=>{}); else if(document.fullscreenElement) document.exitFullscreen?.().catch(()=>{}); }catch(_){}
+  }
+}
+async function _vvSavePos(id, v){
+  const d = v.duration, t = v.currentTime || 0;
+  const pos = (d && d - t < 5) ? 0 : Math.floor(t);   // 最後 5 秒內＝看完了，下次從頭
+  try{ const m = await dg('leisuremedia', id); if(m && m.lastPos !== pos){ m.lastPos = pos; await dp('leisuremedia', m); } }catch(_){}
+  const x = (_M.allMedia || []).find(x => x.id === id); if(x) x.lastPos = pos;
+}
+
 async function playVideo(id){
   const full=await dg('leisuremedia',id);
   if(full?.ytId){ ytPlayItem(full); return; }   // v4.53 YouTube 項目：用官方播放器播（youtube.js）
@@ -1562,40 +1622,81 @@ async function playVideo(id){
     toast('此影片無附加檔案，可在詳情中刪除');
     return;
   }
+  await _vvTeardown();
+  try{ if(_audioEl && !_audioEl.paused) _audioEl.pause(); }catch(_){}   // 音樂在播：先暫停（同時只播一個）
 
   _M.nowId  =id;
   _M.nowType='video';
 
-  const url=URL.createObjectURL(full.blob);
+  const url = _VV.url = URL.createObjectURL(full.blob);
+  const subs = full.subs || [];
   const ov=document.createElement('div');
   ov.id='video-player-ov';
-  ov.className='media-ov-fullplayer video';
-
+  ov.className='media-ov-fullplayer video vv';
   ov.innerHTML=`
-    <div class="vvp-topbar">
-      <button class="vvp-back" onclick="closeVideoPlayer(${id})"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-      <div class="vvp-title">${esc(full.title||'影片')}</div>
-      <button class="vvp-more" onclick="_openVideoMenu(${id},this)">⋮</button>
+    <div class="vv-stage" id="vv-stage">
+      <video id="video-el" playsinline preload="metadata" src="${url}"></video>
+      <div class="vv-fx l" id="vv-fx-l"><i></i><span>10 秒</span></div>
+      <div class="vv-fx r" id="vv-fx-r"><i></i><span>10 秒</span></div>
+      <div class="vv-hold" id="vv-hold">2× <b>▸▸</b></div>
+      <div class="vv-spin" id="vv-spin"></div>
+      <div class="vv-ctl show" id="vv-ctl">
+        <div class="vv-top">
+          <button class="vv-ib" data-vv="close" aria-label="關閉">${_VVI.down}</button>
+          <div class="vv-ttl">${esc(full.title||'影片')}</div>
+          ${subs.length ? `<button class="vv-ib" data-vv="cc" id="vv-cc" aria-label="字幕">${_VVI.cc}</button>` : ''}
+          <button class="vv-ib" data-vv="more" aria-label="更多">${_VVI.more}</button>
+        </div>
+        <div class="vv-mid">
+          <button class="vv-ib md" data-vv="b10" aria-label="倒退 10 秒">${_VVI.back}</button>
+          <button class="vv-ib big" data-vv="play" id="vv-play" aria-label="播放／暫停">${_VVI.play}</button>
+          <button class="vv-ib md" data-vv="f10" aria-label="快轉 10 秒">${_VVI.fwd}</button>
+        </div>
+        <div class="vv-bot">
+          <div class="vv-row">
+            <span class="vv-time"><b id="vv-cur">0:00</b> / <span id="vv-dur">${full.duration ? _vvT(full.duration) : '--:--'}</span></span>
+            <span class="vv-sp"></span>
+            <button class="vv-tb" data-vv="rate" id="vv-rate" aria-label="播放速度">1×</button>
+            <button class="vv-ib sm${_M.loopMode ? ' on' : ''}" data-vv="loop" id="vv-loop" aria-label="循環播放">${_VVI.loop}</button>
+            ${document.pictureInPictureEnabled ? `<button class="vv-ib sm" data-vv="pip" aria-label="子母畫面">${_VVI.pip}</button>` : ''}
+            <button class="vv-ib sm" data-vv="fs" id="vv-fsb" aria-label="全螢幕">${_VVI.fs}</button>
+          </div>
+          <div class="vv-bar" id="vv-bar"><div class="vv-track"><i class="vv-buf" id="vv-buf"></i><i class="vv-played" id="vv-played"></i></div><i class="vv-knob" id="vv-knob"></i><span class="vv-tip" id="vv-tip"></span></div>
+        </div>
+      </div>
+      <div class="vv-end" id="vv-end" hidden></div>
     </div>
-    <div style="flex:1;position:relative;background:#000;display:flex;align-items:center">
-      <video id="video-el" controls playsinline preload="metadata"
-        style="width:100%;height:100%;object-fit:contain"
-        src="${url}"></video>
+    <div class="vv-info">
+      <div class="vv-h1">${esc(full.title||'未命名')}</div>
+      <div class="vv-meta">${[full.category ? esc(full.category) : '', full.fileSize ? _fmtSize(full.fileSize) : '', '看過 ' + ((full.playCount || 0) + 1) + ' 次'].filter(Boolean).join(' · ')}</div>
+      <div class="vv-acts">
+        <button class="vv-chip${full.favorite ? ' on' : ''}" data-vv="fav" id="vv-fav">${full.favorite ? '♥ 已收藏' : '♡ 收藏'}</button>
+        <button class="vv-chip" data-vv="edit">✏️ 編輯</button>
+        <button class="vv-chip${_VV.auto ? ' on' : ''}" data-vv="auto" id="vv-auto">${_VVI.next} 自動播下一部</button>
+        <button class="vv-chip" data-vv="del">🗑 刪除</button>
+      </div>
+      <div class="vv-lh">接著看</div>
+      <div class="vv-list" id="vv-list"></div>
     </div>`;
-
   document.body.appendChild(ov);
 
-  const vidEl=document.getElementById('video-el');
+  const v = _VV.el = document.getElementById('video-el');
+  _VV.id = id; _VV.rate = 1; _VV.cc = -1; _VV.combo = 0; _VV.saved = Date.now();
+  v.loop = !!_M.loopMode;
   // v4.55 從 YouTube 下載時一併存的字幕（第一個預設顯示）
-  (full.subs||[]).forEach((sb,i)=>{ try{
+  subs.forEach((sb,i)=>{ try{
     const tr=document.createElement('track');
     tr.kind='subtitles'; tr.label=sb.label||sb.lang||'字幕'; tr.srclang=String(sb.lang||'').split('-')[0]||'und';
     tr.src=URL.createObjectURL(new Blob([sb.vtt||''],{type:'text/vtt'}));
     if(i===0) tr.default=true;
-    vidEl.appendChild(tr);
+    v.appendChild(tr);
   }catch(e){} });
-  if(full.lastPos>3) vidEl.currentTime=full.lastPos;
-  if(full.ytSrc && typeof ytSbAttach==='function') ytSbAttach(vidEl, full.ytSrc);   // v4.56 自動跳過業配（SponsorBlock）
+  if(subs.length){ _VV.cc = 0; setTimeout(_vvCcSync, 0); }
+  if(full.lastPos>3){ v.currentTime=full.lastPos; toast('從 ' + _vvT(full.lastPos) + ' 繼續播放'); }
+  if(full.ytSrc && typeof ytSbAttach==='function') ytSbAttach(v, full.ytSrc);   // v4.56 自動跳過業配（SponsorBlock）
+  _vvBind(ov, v);
+  _vvRenderList(id);
+  v.play().catch(()=>{ _vvShow(true); });
 
   // 更新播放記錄
   full.lastPlay=Date.now();
@@ -1603,6 +1704,229 @@ async function playVideo(id){
   await dp('leisuremedia',full);
 
   _showMiniBar(full.title,'video');
+}
+
+function _vvRenderList(id){
+  const box = document.getElementById('vv-list'); if(!box) return;
+  _VV.next = _vvNextList(id);
+  if(!_VV.next.length){ box.innerHTML = '<div class="vv-empty">影音庫裡沒有其他影片</div>'; return; }
+  box.innerHTML = _VV.next.slice(0, 30).map(m => `
+    <div class="vv-it" data-vvid="${m.id}">
+      <div class="vv-th" data-mid="${m.id}" data-vthumb="1"><div class="mvc-no-poster">🎬</div>${m.duration ? `<span class="vv-thd">${_vvT(m.duration)}</span>` : ''}
+        ${m.lastPos > 5 && m.duration ? `<span class="vv-thp" style="width:${Math.min(100, m.lastPos / m.duration * 100)}%"></span>` : ''}</div>
+      <div class="vv-itx"><div class="vv-itt">${esc(m.title || '未命名')}</div><div class="vv-itc">${esc(m.category || '')}</div></div>
+    </div>`).join('');
+  _fillMediaThumbs(box);
+}
+
+function _vvShow(on){
+  const c = document.getElementById('vv-ctl'); if(!c) return;
+  c.classList.toggle('show', on);
+  clearTimeout(_VV.hideT);
+  if(on && _VV.el && !_VV.el.paused && !_VV.drag) _VV.hideT = setTimeout(() => _vvShow(false), 3000);
+}
+function _vvSeek(d){
+  const v = _VV.el; if(!v) return;
+  v.currentTime = Math.max(0, Math.min((v.duration || 1e9) - 0.2, v.currentTime + d));
+}
+function _vvFx(side, n){
+  const fx = document.getElementById('vv-fx-' + side); if(!fx) return;
+  fx.querySelector('span').textContent = n + ' 秒';
+  fx.classList.remove('on'); void fx.offsetWidth; fx.classList.add('on');
+  clearTimeout(_VV.fxT); _VV.fxT = setTimeout(() => { fx.classList.remove('on'); _VV.combo = 0; }, 650);
+}
+function _vvToggle(){
+  const v = _VV.el; if(!v) return;
+  if(v.paused || v.ended){ document.getElementById('vv-end').hidden = true; clearTimeout(_VV.endT); v.play().catch(()=>{}); }
+  else v.pause();
+}
+function _vvCcSync(){
+  const v = _VV.el; if(!v) return;
+  [...v.textTracks].forEach((t, i) => { t.mode = i === _VV.cc ? 'showing' : 'disabled'; });
+  const b = document.getElementById('vv-cc'); if(b) b.classList.toggle('on', _VV.cc >= 0);
+}
+function _vvFull(on){
+  const ov = document.getElementById('video-player-ov'); if(!ov) return;
+  if(on === undefined) on = !_VV.fs;
+  _VV.fs = on;
+  ov.classList.toggle('vv-fs', on);
+  const b = document.getElementById('vv-fsb'); if(b) b.innerHTML = on ? _VVI.fsx : _VVI.fs;
+  const NP = window.Capacitor?.Plugins?.YcPlayer;
+  if(window.Capacitor?.isNativePlatform?.() && NP?.setOrientation){
+    NP.setOrientation({ mode:on ? 'landscape' : 'auto' }).catch(()=>{});
+  }else{
+    try{
+      if(on && !document.fullscreenElement) ov.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{});
+      else if(!on && document.fullscreenElement) document.exitFullscreen?.().catch(()=>{});
+    }catch(_){}
+  }
+  _vvShow(true);
+}
+function _vvEnded(){
+  const v = _VV.el; if(!v || v.loop) return;
+  _vvShow(true);
+  const nx = _VV.auto && _VV.next[0];
+  const box = document.getElementById('vv-end'); if(!box) return;
+  if(!nx){ document.getElementById('vv-play').innerHTML = _VVI.replay; return; }
+  let n = 5;
+  const draw = () => { box.innerHTML = `<div class="vv-endc"><div class="vv-endl">${n} 秒後播下一部</div><div class="vv-endt">${esc(nx.title || '未命名')}</div>
+    <div class="vv-endb"><button class="vv-chip" data-vv="endno">取消</button><button class="vv-chip on" data-vv="endgo">現在播</button></div></div>`; };
+  draw(); box.hidden = false;
+  clearTimeout(_VV.endT);
+  const tick = () => { if(!_VV.el || _VV.el !== v) return; if(--n <= 0){ playVideo(nx.id); return; } const l = box.querySelector('.vv-endl'); if(l) l.textContent = n + ' 秒後播下一部'; _VV.endT = setTimeout(tick, 1000); };
+  _VV.endT = setTimeout(tick, 1000);
+}
+function _vvBind(ov, v){
+  const $ = id => document.getElementById(id);
+  const stage = $('vv-stage'), bar = $('vv-bar');
+  const upd = () => {
+    if(_VV.drag) return;
+    const d = v.duration || 0, t = v.currentTime || 0;
+    $('vv-cur').textContent = _vvT(t);
+    if(d && isFinite(d)) $('vv-dur').textContent = _vvT(d);
+    const p = d ? t / d * 100 : 0;
+    $('vv-played').style.width = p + '%'; $('vv-knob').style.left = p + '%';
+    try{ const b = v.buffered; if(b.length && d) $('vv-buf').style.width = (b.end(b.length - 1) / d * 100) + '%'; }catch(_){}
+    if(!v.paused && Date.now() - _VV.saved > 10000){ _VV.saved = Date.now(); _vvSavePos(_VV.id, v); }
+  };
+  v.addEventListener('timeupdate', upd);
+  v.addEventListener('loadedmetadata', upd);
+  v.addEventListener('progress', upd);
+  const endOff = () => { clearTimeout(_VV.endT); $('vv-end').hidden = true; };   // 倒數接下一部時又播放、拖進度：取消倒數
+  v.addEventListener('play', () => { $('vv-play').innerHTML = _VVI.pause; endOff(); _vvShow(true); });
+  v.addEventListener('seeking', () => { if(!v.ended) endOff(); });
+  v.addEventListener('pause', () => { $('vv-play').innerHTML = _VVI.play; _vvShow(true); if(_VV.id) _vvSavePos(_VV.id, v); });
+  v.addEventListener('waiting', () => $('vv-spin').classList.add('on'));
+  ['playing', 'canplay', 'seeked'].forEach(n => v.addEventListener(n, () => $('vv-spin').classList.remove('on')));
+  v.addEventListener('ended', _vvEnded);
+  v.addEventListener('error', () => toast('這個影片檔無法播放（格式不支援或檔案損壞）'));
+
+  // 按鈕
+  ov.addEventListener('click', e => {
+    const b = e.target.closest('[data-vv]');
+    if(b){
+      e.stopPropagation();
+      const a = b.dataset.vv;
+      if(a === 'close') closeVideoPlayer(_VV.id);
+      else if(a === 'more') _openVideoMenu(_VV.id, b);
+      else if(a === 'play') _vvToggle();
+      else if(a === 'b10'){ _vvSeek(-10); _vvShow(true); }
+      else if(a === 'f10'){ _vvSeek(10); _vvShow(true); }
+      else if(a === 'rate'){
+        const i = _VV.rates.indexOf(_VV.rate);
+        _VV.rate = _VV.rates[(i + 1) % _VV.rates.length]; v.playbackRate = _VV.rate;
+        b.textContent = _VV.rate + '×'; b.classList.toggle('on', _VV.rate !== 1); _vvShow(true);
+      }
+      else if(a === 'loop'){ _M.loopMode = v.loop = !v.loop; if(v.loop) _M.shuffleMode = false; b.classList.toggle('on', v.loop); toast(v.loop ? '循環播放這部' : '關閉循環'); _vvShow(true); }
+      else if(a === 'cc'){
+        const n = v.textTracks.length; _VV.cc = _VV.cc + 1 >= n ? -1 : _VV.cc + 1; _vvCcSync();
+        toast(_VV.cc < 0 ? '關閉字幕' : '字幕：' + (v.textTracks[_VV.cc].label || '字幕')); _vvShow(true);
+      }
+      else if(a === 'pip'){ v.requestPictureInPicture?.().catch(e2 => toast('無法開子母畫面：' + e2.message)); }
+      else if(a === 'fs') _vvFull();
+      else if(a === 'fav') _vvFav(b);
+      else if(a === 'edit') editMediaInfo(_VV.id);
+      else if(a === 'del') confirmDeleteMedia(_VV.id);
+      else if(a === 'auto'){
+        _VV.auto = !_VV.auto; try{ localStorage.setItem('vv_auto', _VV.auto ? '1' : '0'); }catch(_){}
+        b.classList.toggle('on', _VV.auto); toast(_VV.auto ? '播完自動播下一部' : '播完就停');
+      }
+      else if(a === 'endno'){ clearTimeout(_VV.endT); $('vv-end').hidden = true; $('vv-play').innerHTML = _VVI.replay; }
+      else if(a === 'endgo'){ clearTimeout(_VV.endT); _VV.next[0] && playVideo(_VV.next[0].id); }
+      return;
+    }
+    const it = e.target.closest('[data-vvid]');
+    if(it) playVideo(+it.dataset.vvid);
+  });
+
+  // 畫面：點一下顯示／收起；左右點兩下倒退／快轉（連點再加 10 秒）；長按 2 倍速
+  const onCtl = t => t.closest('button, .vv-bar, .vv-end');
+  stage.addEventListener('pointerdown', e => {
+    if(onCtl(e.target)) return;
+    clearTimeout(_VV.holdT);
+    _VV.holdT = setTimeout(() => {
+      if(!_VV.el || v.paused) return;
+      _VV.holding = true; v.playbackRate = 2; $('vv-hold').classList.add('on'); _vvShow(false);
+      try{ navigator.vibrate?.(12); }catch(_){}
+    }, 500);
+  });
+  const endHold = () => {
+    clearTimeout(_VV.holdT);
+    if(_VV.holding){ _VV.holding = false; v.playbackRate = _VV.rate; $('vv-hold').classList.remove('on'); return true; }
+    return false;
+  };
+  ['pointercancel', 'pointerleave'].forEach(n => stage.addEventListener(n, endHold));
+  stage.addEventListener('contextmenu', e => e.preventDefault());
+  stage.addEventListener('pointerup', e => {
+    if(endHold() || onCtl(e.target)) return;
+    const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    const side = x < 0.35 ? 'l' : x > 0.65 ? 'r' : '';
+    const now = Date.now(), dbl = now - _VV.lastTap < 320 && Math.abs(e.clientX - _VV.lastX) < 80;
+    // 剛快轉過、還在連點：每點一下再加 10 秒
+    if(side && _VV.combo && now - _VV.lastTap < 650){
+      _VV.lastTap = now; _VV.combo += 10; _vvSeek(side === 'l' ? -10 : 10); _vvFx(side, _VV.combo); return;
+    }
+    if(dbl){
+      clearTimeout(_VV.tapT); _VV.lastTap = 0;
+      if(side){ _VV.combo = 10; _VV.lastTap = now; _vvSeek(side === 'l' ? -10 : 10); _vvFx(side, 10); _vvShow(false); }
+      else _vvFull();
+      return;
+    }
+    _VV.lastTap = now; _VV.lastX = e.clientX;
+    clearTimeout(_VV.tapT);
+    _VV.tapT = setTimeout(() => { const c = $('vv-ctl'); _vvShow(!c.classList.contains('show')); }, 280);
+  });
+
+  // 進度條：可拖曳，拖的時候顯示時間
+  const ratio = e => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  const prev = p => {
+    const d = v.duration || 0;
+    $('vv-played').style.width = p * 100 + '%'; $('vv-knob').style.left = p * 100 + '%';
+    const tip = $('vv-tip'); tip.textContent = _vvT(p * d); tip.style.left = p * 100 + '%';
+    $('vv-cur').textContent = _vvT(p * d);
+  };
+  bar.addEventListener('pointerdown', e => {
+    e.stopPropagation(); _VV.drag = true; bar.classList.add('drag'); clearTimeout(_VV.hideT);
+    try{ bar.setPointerCapture(e.pointerId); }catch(_){}
+    prev(ratio(e));
+  });
+  bar.addEventListener('pointermove', e => { if(_VV.drag) prev(ratio(e)); });
+  const dragEnd = e => {
+    if(!_VV.drag) return;
+    _VV.drag = false; bar.classList.remove('drag');
+    const d = v.duration || 0; if(d) v.currentTime = Math.min(d - 0.2, ratio(e) * d);
+    _vvShow(true);
+  };
+  bar.addEventListener('pointerup', dragEnd);
+  bar.addEventListener('pointercancel', dragEnd);
+
+  // 電腦鍵盤：空白／K 播放暫停、←→／J L 倒退快轉、F 全螢幕、M 靜音
+  ov._kd = e => {
+    if(!_VV.el || !document.getElementById('video-player-ov')) return;
+    const t = e.target, tag = (t && t.tagName) || '';
+    if(/INPUT|TEXTAREA|SELECT/.test(tag) || t?.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+    if(document.querySelector('.media-ov-sheet')) return;
+    const k = e.key; let done = true;
+    if(k === ' ' || k === 'k' || k === 'K') _vvToggle();
+    else if(k === 'ArrowLeft' || k === 'j' || k === 'J'){ _vvSeek(-10); _vvFx('l', 10); }
+    else if(k === 'ArrowRight' || k === 'l' || k === 'L'){ _vvSeek(10); _vvFx('r', 10); }
+    else if(k === 'f' || k === 'F') _vvFull();
+    else if(k === 'm' || k === 'M'){ v.muted = !v.muted; toast(v.muted ? '靜音' : '取消靜音'); }
+    else if(k === 'Escape' && _VV.fs) _vvFull(false);
+    else done = false;
+    if(done){ e.preventDefault(); e.stopPropagation(); }
+  };
+  document.addEventListener('keydown', ov._kd, true);
+  ov.addEventListener('pointermove', e => { if(e.pointerType === 'mouse' && !_VV.drag) _vvShow(true); });
+}
+async function _vvFav(b){
+  try{
+    const m = await dg('leisuremedia', _VV.id); if(!m) return;
+    m.favorite = !m.favorite; await dp('leisuremedia', m);
+    const x = (_M.allMedia || []).find(x => x.id === m.id); if(x) x.favorite = m.favorite;
+    b.classList.toggle('on', m.favorite); b.textContent = m.favorite ? '♥ 已收藏' : '♡ 收藏';
+    toast(m.favorite ? '已加入收藏' : '已取消收藏');
+  }catch(e){ logError('_vvFav', e); }
 }
 
 // 影片右上三點選單
@@ -1669,20 +1993,12 @@ async function _vvpToggleFavMenu(id, btn){
 }
 
 async function closeVideoPlayer(id){
-  const ov=document.getElementById('video-player-ov');
-  const vidEl=document.getElementById('video-el');
-  if(vidEl && id){
-    const pos=Math.floor(vidEl.currentTime);
-    try{
-      const m=await dg('leisuremedia',id);
-      if(m){m.lastPos=pos;await dp('leisuremedia',m);}
-    }catch(_){}
-    vidEl.pause();
-    URL.revokeObjectURL(vidEl.src);
-  }
-  ov?.remove();
+  if(_VV.fs){ _vvFull(false); return; }   // 全螢幕中按返回：先退出全螢幕
+  await _vvTeardown();
   _updateMiniBar();
 }
+// 瀏覽器自己退出全螢幕（Esc、手勢）時同步按鈕
+document.addEventListener('fullscreenchange', () => { if(!document.fullscreenElement && _VV.fs && !window.Capacitor?.isNativePlatform?.()) _vvFull(false); });
 
 // ════════════════════════════════════════════════════════════
 // 迷你播放列（底部常駐）
@@ -1702,11 +2018,11 @@ function _showMiniBar(title, type){
   const icon=type==='audio'?'🎵':'🎬';
   bar.innerHTML=`
     <div class="${type==='audio'?'mmb-vinyl':'mmb-thumb'}"
-      onclick="${type==='audio'?`document.getElementById('vinyl-player-ov')?.remove();playAudio(${_M.nowId})`:`document.getElementById('video-player-ov')?.remove();playVideo(${_M.nowId})`}">
+      onclick="${type==='audio'?`document.getElementById('vinyl-player-ov')?.remove();playAudio(${_M.nowId})`:`playVideo(${_M.nowId})`}">
       ${icon}
     </div>
     <div class="mmb-info"
-      onclick="${type==='audio'?`document.getElementById('vinyl-player-ov')?.remove();playAudio(${_M.nowId})`:`document.getElementById('video-player-ov')?.remove();playVideo(${_M.nowId})`}">
+      onclick="${type==='audio'?`document.getElementById('vinyl-player-ov')?.remove();playAudio(${_M.nowId})`:`playVideo(${_M.nowId})`}">
       <div class="mmb-title">${esc(title||'')}</div>
       <div class="mmb-status">正在播放</div>
     </div>
@@ -1763,8 +2079,8 @@ function openAddMedia(){
         <input type="file" id="am-thumb-inp" accept="image/*" style="display:none"
           onchange="previewMediaThumb(this)">
         <div style="flex:1;display:flex;flex-direction:column;gap:8px">
-          <input id="am-title" placeholder="標題 *" class="finput">
-          <input id="am-category" placeholder="分類（如：法律課程）" class="finput">
+          <input autocomplete="off" autocorrect="off" spellcheck="false" id="am-title" placeholder="標題 *" class="finput">
+          <input autocomplete="off" autocorrect="off" spellcheck="false" id="am-category" placeholder="分類（如：法律課程）" class="finput">
         </div>
       </div>
 
@@ -2078,9 +2394,9 @@ async function editMediaInfo(id){
       <div class="yt-sheet-hd"><div class="yt-sheet-title">編輯</div>
         <button class="yt-x" onclick="document.getElementById('media-edit-ov').remove()" aria-label="關閉">✕</button></div>
       <label class="yt-lb">名稱</label>
-      <input id="mde-title" class="finput" value="${esc(m.title || '')}">
+      <input autocomplete="off" autocorrect="off" spellcheck="false" id="mde-title" class="finput" value="${esc(m.title || '')}">
       <label class="yt-lb">分類（同分類會依序連續播放，可當播放清單）</label>
-      <input id="mde-cat" class="finput" list="mde-cats" value="${esc(m.category || '')}" placeholder="例：英文聽力、讀書音樂">
+      <input autocomplete="off" autocorrect="off" spellcheck="false" id="mde-cat" class="finput" list="mde-cats" value="${esc(m.category || '')}" placeholder="例：英文聽力、讀書音樂">
       <datalist id="mde-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <div class="yt-edit-btns"><button class="yt-btn pri" onclick="_saveMediaInfo(${id})">儲存</button></div>
     </div>`;
@@ -2131,6 +2447,7 @@ async function confirmDeleteMedia(id){
   if(!await askConfirm('刪除影音', '確定刪除？此操作無法復原。', '刪除')) return;
   await dd('leisuremedia',id);
   _mnDrop([id]);
+  if(_VV.id===id) await _vvTeardown();   // v4.79 正在看的影片被刪：關掉播放器
   _M.allMedia=_M.allMedia.filter(m=>m.id!==id);
   _renderMediaPage();toast('已刪除');
   document.getElementById('media-detail-ov')?.remove();
