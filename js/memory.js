@@ -962,11 +962,13 @@ function _initDelegation(){
     const f = e.target.dataset.auf, g = e.target.dataset.exf;
     if(f !== 'kw' && g !== 'kw') return;
     clearTimeout(ft);
+    if(e.isComposing) return;   // v4.78.1 注音／手寫還在選字：先不重畫（選完字會再送一次）
     ft = setTimeout(async () => {
       if(f){ _au.kw = e.target.value; _au.lim = 50; } else { _ex.kw = e.target.value; _ex.lim = 40; }
+      const s0 = e.target.selectionStart, s1 = e.target.selectionEnd;   // v4.78.1 游標放回原位（以前一律跑到最後，從中間補字會亂）
       await _renderBody(true);
       const box = document.querySelector('#mem-body [data-' + (f ? 'auf' : 'exf') + '="kw"]');
-      if(box){ box.focus(); const n = box.value.length; box.setSelectionRange(n, n); }
+      if(box){ box.focus(); const n = box.value.length; try{ box.setSelectionRange(Math.min(s0 ?? n, n), Math.min(s1 ?? n, n)); }catch(_){} }
     }, 300);
   });
   const inp = document.getElementById('mem-search');

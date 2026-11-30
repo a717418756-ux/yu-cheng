@@ -250,6 +250,7 @@ function _bind(){
   page.addEventListener('input', e => {
     if(e.target.id === 'ee-vq'){
       clearTimeout(page._vqT);
+      if(e.isComposing) return;   // v4.78.1 還在選字：先不重畫
       page._vqT = setTimeout(() => {
         _cur.vq = e.target.value;
         const pos = e.target.selectionStart;
