@@ -176,6 +176,7 @@ async function _ldEditor(t, preset){
       <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.amount === '' ? '' : def.amount}" autocomplete="off" oninput="_ldAmtHint()">
     </div>
     <div class="ld-hint" id="ld-amth">可以打算式，例如 120+35</div>
+    <div class="ld-ops">${['+','−','×','÷','='].map(o => `<button type="button" onmousedown="event.preventDefault()" onclick="_ldOp('${o}')">${o}</button>`).join('')}</div>
     <div id="ld-catbox"></div>
     <div class="ld-row2">
       <label><span id="ld-acc-l">${def.type==='tr'?'從':'帳戶'}</span><select id="ld-acc">${cfg.accs.filter(a=>!a.hidden || a.id===def.acc).map(a => `<option value="${a.id}"${a.id===def.acc?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
@@ -191,6 +192,16 @@ async function _ldEditor(t, preset){
   ov._t = t; ov._type = def.type; ov._cat = def.cat;
   _ldRenderCats();
   if(isNew) setTimeout(() => document.getElementById('ld-amt')?.focus(), 80);
+}
+// 數字鍵盤沒有 + × ÷：在游標位置插入運算符號；「=」直接算出結果
+function _ldOp(o){
+  const i = document.getElementById('ld-amt'); if(!i) return;
+  if(o === '='){ const v = _ldEval(i.value); if(!isNaN(v)) i.value = String(v); _ldAmtHint(); i.focus(); return; }
+  const c = { '−':'-', '×':'*', '÷':'/' }[o] || o;
+  const a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? i.value.length;
+  i.value = i.value.slice(0, a) + c + i.value.slice(b);
+  i.focus(); try{ i.setSelectionRange(a + 1, a + 1); }catch(e){}
+  _ldAmtHint();
 }
 function _ldAmtHint(){
   const s = document.getElementById('ld-amt').value, h = document.getElementById('ld-amth');
