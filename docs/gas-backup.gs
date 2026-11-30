@@ -14,6 +14,8 @@
    v3（v4.80）多了 Google 日曆同步（計畫表、里程碑 ↔ 你的 Google 日曆）：
      · 更新後重新部署時，Google 會再問一次權限，多了「日曆」→ 按允許
      · App 的事件寫進一個專用日曆「Y.C. 計畫」（自動建立，只動這個日曆）
+     · 第一次：在編輯器上方函式選單選 ycAuthCalendar → 執行 → 審查權限 → 允許（網頁應用程式才有日曆權限）
+     · 已經在用、裡面有 Azure 朗讀代理的舊腳本：可以只把下面「Google 日曆同步」那段和 doPost 的三個 cal 動作加進去
      · 你其他日曆的行程只讀，顯示在 App 的計畫表上，不會改到
    ══════════════════════════════════════════════════════════════ */
 
@@ -27,6 +29,8 @@ function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); }
   catch (err) { return out_({ ok: false, error: '請求格式錯誤' }); }
+  // Azure 語音朗讀代理（tts.js；不需要密碼，要帶使用者自己的 Azure Key）。v4.80 補回：舊版雲端腳本有，新版漏掉會讓朗讀壞掉
+  if (req.action === 'azure_tts') return out_(azureTTS_(req));
   if (String(req.password || '') !== PASSWORD) return out_({ ok: false, error: '密碼錯誤' });
   const name = String(req.filename || 'YC_Platform_backup.json');
   const lock = LockService.getScriptLock();   // 兩台裝置同時備份時排隊，不會互相打架
@@ -231,3 +235,24 @@ function calPush_(req) {
   return { ok: true, added: add - upd, updated: upd, deleted: del, kept: keep, calendar: YC_CAL };
 }
 
+// 第一次用日曆：在編輯器選這個函式按「執行」，Google 會問日曆權限 → 允許
+function ycAuthCalendar() { return CalendarApp.getAllCalendars().length; }
+
+/* ── Azure 語音朗讀代理（繞過 CORS）──────────────────────────────── */
+function azureTTS_(body) {
+  const azureKey = body.azureKey, text = body.text || '';
+  const voiceName = body.voiceName || 'zh-TW-HsiaoChenNeural', rate = parseFloat(body.rate || 1.0);
+  const region = String(body.region || 'eastasia').replace(/[^a-z0-9]/gi, '');
+  if (!azureKey) return { ok: false, error: '未提供 Azure Key' };
+  if (!text) return { ok: false, error: '未提供文字' };
+  const rateStr = rate === 1.0 ? '+0%' : rate > 1.0 ? '+' + Math.round((rate - 1) * 100) + '%' : '-' + Math.round((1 - rate) * 100) + '%';
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  const ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-TW"><voice name="' + esc(voiceName)
+    + '"><prosody rate="' + rateStr + '">' + esc(text) + '</prosody></voice></speak>';
+  const res = UrlFetchApp.fetch('https://' + region + '.tts.speech.microsoft.com/cognitiveservices/v1', {
+    method: 'post', payload: ssml, muteHttpExceptions: true,
+    headers: { 'Ocp-Apim-Subscription-Key': azureKey, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-16khz-32kbitrate-mono-mp3' },
+  });
+  if (res.getResponseCode() !== 200) return { ok: false, error: 'Azure HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 100) };
+  return { ok: true, audio: Utilities.base64Encode(res.getContent()) };
+}

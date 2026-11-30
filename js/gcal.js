@@ -165,7 +165,7 @@ async function _gcRenderSheet(){
         <li>先在「設定 → 雲端備份」填好 Apps Script 網址和密碼（跟備份同一組）。</li>
         <li>按下面「複製最新腳本」，到 <b>script.google.com</b> 打開原本那個專案，全選貼上取代。<b>第一行的密碼改回你原本的密碼</b>。</li>
         <li>部署 → 管理部署 → ✏ 編輯 → 版本選「新版本」→ 部署（網址不變）。</li>
-        <li>Google 會再問一次權限（多了「日曆」）→ 選你的帳號 → 進階 → 前往 → 允許。</li>
+        <li>編輯器上方的函式選單選「ycAuthCalendar」→ 執行 → 審查權限 → 選你的帳號 → 進階 → 前往 → 允許（沒做這步，網頁應用程式讀不到日曆）。</li>
       </ol>
       <button class="ss-btn" onclick="copyGasScript()">複製最新腳本</button>
       <div class="gc-dim">App 只會改「Y.C. 計畫」這個日曆；你其他日曆只讀不改。在 Google 那邊改「Y.C. 計畫」的事件，下次同步會被 App 的版本蓋回來，請在 App 裡改。</div>
