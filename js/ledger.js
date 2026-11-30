@@ -19,7 +19,7 @@ const _LD_DEF = {
   budget:{ total:0, cats:{} },
   recur:[],
 };
-let _LD = { month:null, cfg:null };
+let _LD = { month:null, cfg:null, seq:0 };
 
 async function _ldCfg(){
   if(_LD.cfg) return _LD.cfg;
@@ -53,7 +53,13 @@ function _ldEval(s){
 }
 
 // 固定收支：到了那天自動記一筆（漏開 App 的月份也補上）
-async function _ldApplyRecur(){
+//   同時重畫兩次（連續翻月份）時只跑一份，不然兩邊都以為還沒記，會記兩筆
+let _ldRecurP = null;
+function _ldApplyRecur(){
+  if(!_ldRecurP) _ldRecurP = _ldApplyRecurNow().finally(() => { _ldRecurP = null; });
+  return _ldRecurP;
+}
+async function _ldApplyRecurNow(){
   const cfg = await _ldCfg();
   const tk = today(), cm = _ldMk(tk), cd = +tk.slice(8);
   let changed = false;
@@ -80,6 +86,7 @@ async function _ldApplyRecur(){
 // ── 主畫面 ─────────────────────────────────────────────────
 async function renderLedger(){
   const body = document.getElementById('ledger-body'); if(!body) return;
+  const seq = ++_LD.seq;   // 連續翻月份：只讓最後一次寫畫面
   await _ldApplyRecur();
   const cfg = await _ldCfg();
   const mk = _LD.month || (_LD.month = _ldMk());
@@ -106,6 +113,7 @@ async function renderLedger(){
         <span>${dIn ? '<b class="in">+' + _ldMoney(dIn) + '</b> ' : ''}${dOut ? '<b class="out">−' + _ldMoney(dOut) + '</b>' : ''}</span></div>
       ${L.map(t => _ldRow(cfg, t)).join('')}</div>`;
   }).join('');
+  if(seq !== _LD.seq) return;
   body.innerHTML = `
     <div class="plan-head">
       <button class="plan-arw" onclick="ledgerMonth(-1)" aria-label="上個月">‹</button>

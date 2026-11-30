@@ -150,17 +150,20 @@ function _planHeadHtml(title, rel, relCls){
     </div>`;
 }
 
+// 連點日／週／月、前後翻時會同時有好幾次重畫在跑：只讓最後一次寫畫面（慢的手機上舊的可能比新的晚完成）
+let _planSeq = 0;
 async function renderPlan(){
   const body = document.getElementById('plan-body');
   if(!body) return;
   if(typeof gcalAuto === 'function') gcalAuto();
-  if(_planView === 'week') return _renderPlanWeek(body);
-  if(_planView === 'month') return _renderPlanMonth(body);
-  return _renderPlanDay(body);
+  const seq = ++_planSeq;
+  if(_planView === 'week') return _renderPlanWeek(body, seq);
+  if(_planView === 'month') return _renderPlanMonth(body, seq);
+  return _renderPlanDay(body, seq);
 }
 
 // ── 日檢視（時間軸）────────────────────────────────────────
-async function _renderPlanDay(body){
+async function _renderPlanDay(body, seq){
   const key = _planDateKey(_planOffset);
   const lbl = _planLabel(_planOffset);
   const day = await _planDay(key);
@@ -209,6 +212,7 @@ async function _renderPlanDay(body){
     ...early.map(e => `<span class="plan-ad plan-ad-g" style="--c:${e.color}" onclick="gcalShowEvent('${escJs(e.g.gid)}')">${_minToHHMM(e.start)} ${_planEsc(e.title)}</span>`)
   ];
 
+  if(seq !== _planSeq) return;
   body.innerHTML = _planHeadHtml(`${lbl.md}（${lbl.wd}）`, lbl.rel || '回今天', lbl.isToday ? 'today' : (lbl.rel ? '' : 'plan-nav-back'))
     + (chips.length ? `<div class="plan-adrow">${chips.join('')}</div>` : '')
     + `<div class="plan-timeline-wrap" id="plan-timeline-wrap">
@@ -232,7 +236,7 @@ function _planWeekStart(offset){
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));   // 週一開始
   return ymd(d);
 }
-async function _renderPlanWeek(body){
+async function _renderPlanWeek(body, seq){
   const all = await _planLoadAll();
   const k0 = _planWeekStart(_planOffset), tk = today();
   const d0 = _planDate(k0), d6 = _planDate(_planAddDays(k0, 6));
@@ -252,6 +256,7 @@ async function _renderPlanWeek(body){
     </div>`;
   }
   const isThis = k0 === _planWeekStart(0);
+  if(seq !== _planSeq) return;
   body.innerHTML = _planHeadHtml(`${d0.getMonth()+1}/${d0.getDate()} – ${d6.getMonth()+1}/${d6.getDate()}`, isThis ? '本週' : '回本週', isThis ? 'today' : 'plan-nav-back')
     + `<div class="plan-wk" id="plan-timeline-wrap">${html}</div>`;
   _bindPlanSwipe();
@@ -259,7 +264,7 @@ async function _renderPlanWeek(body){
 
 // ── 月檢視（月曆格＋選到那天的清單）────────────────────────────
 function _planMonthOf(offset){ const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() + offset); return new Date(d.getFullYear(), d.getMonth(), 1); }
-async function _renderPlanMonth(body){
+async function _renderPlanMonth(body, seq){
   const all = await _planLoadAll();
   const m1 = _planMonthOf(_planOffset), tk = today();
   const mk = ymd(m1).slice(0,7);
@@ -297,6 +302,7 @@ async function _renderPlanMonth(body){
   const msLegend = all.ms.filter(m => m.start.slice(0,7) <= mk && m.end.slice(0,7) >= mk)
     .map(m => `<span class="plan-ms-lg"><i style="background:${_MS_COLORS[all.ms.indexOf(m) % _MS_COLORS.length]}"></i>${_planEsc(m.name)}</span>`).join('');
   const isThis = mk === tk.slice(0,7);
+  if(seq !== _planSeq) return;
   body.innerHTML = _planHeadHtml(`${m1.getFullYear()} 年 ${m1.getMonth()+1} 月`, isThis ? '本月' : '回本月', isThis ? 'today' : 'plan-nav-back')
     + `<div id="plan-timeline-wrap">
       <div class="plan-mw">${['一','二','三','四','五','六','日'].map(w=>`<span>${w}</span>`).join('')}</div>
