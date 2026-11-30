@@ -1,0 +1,464 @@
+// ════════════════════════════════════════════════════════════
+// 【記帳】（v4.80）學習規劃的第三個分頁
+//   參考開源記帳 App（Actual Budget、Cashew）的做法：快速記一筆、分類預算、固定收支自動記、帳戶餘額、月報圖表、匯出 CSV
+// 資料存 settings（跟著雲端備份走）：
+//   ledger_cfg      = { cats:{out:[{id,name,icon,hidden}], in:[…]}, accs:[{id,name,icon,init,hidden}],
+//                       budget:{ total, cats:{catId:金額} }, recur:[{id,type,amount,cat,acc,acc2,note,day,start,last}] }
+//   ledger_YYYY-MM  = [{ id, date, type:'out'|'in'|'tr', amount, cat, acc, acc2, note, at, recur }]
+//   type：out 支出／in 收入／tr 轉帳（acc → acc2，不算收支）
+// ════════════════════════════════════════════════════════════
+const _LD_DEF = {
+  cats:{
+    out:[['food','餐飲','🍱'],['traffic','交通','🚌'],['shop','購物','🛍️'],['daily','日用品','🧴'],['fun','娛樂','🎮'],['study','學習','📚'],
+         ['health','醫療','💊'],['home','居住','🏠'],['phone','通訊','📱'],['gift','人情','🎁'],['sport','運動','🏃'],['other','其他','📦']]
+         .map(([id,name,icon]) => ({ id, name, icon })),
+    in:[['salary','薪資','💰'],['bonus','獎金','🏆'],['allow','零用錢','👛'],['refund','退款','↩️'],['invest','理財收入','📈'],['oin','其他','💵']]
+         .map(([id,name,icon]) => ({ id, name, icon })),
+  },
+  accs:[['cash','現金','💵'],['bank','銀行','🏦'],['card','信用卡','💳'],['epay','電子支付','📲']].map(([id,name,icon]) => ({ id, name, icon, init:0 })),
+  budget:{ total:0, cats:{} },
+  recur:[],
+};
+let _LD = { month:null, cfg:null };
+
+async function _ldCfg(){
+  if(_LD.cfg) return _LD.cfg;
+  const v = await getSetting('ledger_cfg', null);
+  _LD.cfg = v && v.cats ? v : JSON.parse(JSON.stringify(_LD_DEF));
+  _LD.cfg.budget = _LD.cfg.budget || { total:0, cats:{} };
+  _LD.cfg.recur = _LD.cfg.recur || [];
+  return _LD.cfg;
+}
+async function _ldSaveCfg(){ await setSetting('ledger_cfg', _LD.cfg); }
+async function _ldMonth(mk){ const v = await getSetting('ledger_' + mk, []); return Array.isArray(v) ? v : []; }
+async function _ldSaveMonth(mk, list){ await setSetting('ledger_' + mk, list); }
+async function _ldAllTx(){
+  const rows = await da('settings');
+  return rows.filter(r => /^ledger_\d{4}-\d{2}$/.test(r.key) && Array.isArray(r.value)).flatMap(r => r.value);
+}
+const _ldMk = d => (d || today()).slice(0, 7);
+const _ldMoney = n => (Math.round(n * 100) / 100).toLocaleString('zh-TW', { maximumFractionDigits:2 });
+function _ldCat(cfg, type, id){
+  const c = (cfg.cats[type === 'in' ? 'in' : 'out'] || []).find(x => x.id === id);
+  return c || { id, name:'（已刪除的分類）', icon:'❔' };
+}
+function _ldAcc(cfg, id){ return cfg.accs.find(x => x.id === id) || { id, name:'（已刪除的帳戶）', icon:'❔' }; }
+function _ldShift(mk, n){ const [y,m] = mk.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return ymd(d).slice(0, 7); }
+// 金額可以打算式：120+35、3*45
+function _ldEval(s){
+  s = String(s || '').replace(/[，,\s]/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
+  if(!s) return NaN;
+  if(!/^[\d.+\-*/()]+$/.test(s)) return NaN;
+  try{ const v = Function('"use strict";return (' + s + ')')(); return isFinite(v) ? Math.round(v * 100) / 100 : NaN; }catch(e){ return NaN; }
+}
+
+// 固定收支：到了那天自動記一筆（漏開 App 的月份也補上）
+async function _ldApplyRecur(){
+  const cfg = await _ldCfg();
+  const tk = today(), cm = _ldMk(tk), cd = +tk.slice(8);
+  let changed = false;
+  for(const r of cfg.recur){
+    let m = r.last ? _ldShift(r.last, 1) : (r.start || cm);
+    let guard = 0;
+    while(m <= cm && guard++ < 36){
+      if(m === cm && cd < r.day) break;
+      const [y, mo] = m.split('-').map(Number);
+      const dd = Math.min(r.day, new Date(y, mo, 0).getDate());
+      const list = await _ldMonth(m);
+      if(!list.some(t => t.recur === r.id && t.date.slice(0,7) === m)){
+        list.push({ id:'t' + Date.now() + Math.random().toString(36).slice(2,6), date:m + '-' + String(dd).padStart(2,'0'), type:r.type, amount:r.amount,
+          cat:r.cat, acc:r.acc, acc2:r.acc2 || '', note:r.note || '', at:Date.now(), recur:r.id });
+        await _ldSaveMonth(m, list);
+      }
+      r.last = m; changed = true;
+      m = _ldShift(m, 1);
+    }
+  }
+  if(changed) await _ldSaveCfg();
+}
+
+// ── 主畫面 ─────────────────────────────────────────────────
+async function renderLedger(){
+  const body = document.getElementById('ledger-body'); if(!body) return;
+  await _ldApplyRecur();
+  const cfg = await _ldCfg();
+  const mk = _LD.month || (_LD.month = _ldMk());
+  const list = (await _ldMonth(mk)).slice().sort((a,b) => b.date.localeCompare(a.date) || (b.at||0) - (a.at||0));
+  const out = list.filter(t => t.type === 'out').reduce((s,t) => s + t.amount, 0);
+  const inc = list.filter(t => t.type === 'in').reduce((s,t) => s + t.amount, 0);
+  const [y, m] = mk.split('-').map(Number), isThis = mk === _ldMk();
+  const B = cfg.budget.total || 0;
+  let bud = '';
+  if(B > 0){
+    const p = out / B, days = new Date(y, m, 0).getDate(), left = B - out;
+    const dleft = isThis ? days - +today().slice(8) + 1 : 0;
+    bud = `<div class="ld-bud${p > 1 ? ' over' : p > .8 ? ' warn' : ''}">
+      <div class="ld-bud-t"><span>本月預算 ${_ldMoney(B)}</span><span>${left >= 0 ? '剩 ' + _ldMoney(left) + (dleft > 0 ? `，每天可花 ${_ldMoney(Math.floor(left / dleft))}` : '') : '超支 ' + _ldMoney(-left)}</span></div>
+      <div class="ld-bud-bar"><i style="width:${Math.min(100, p * 100)}%"></i></div></div>`;
+  }
+  // 依日期分組
+  const days = {};
+  list.forEach(t => (days[t.date] = days[t.date] || []).push(t));
+  const groups = Object.keys(days).sort().reverse().map(d => {
+    const L = days[d], dOut = L.filter(t => t.type === 'out').reduce((s,t) => s + t.amount, 0), dIn = L.filter(t => t.type === 'in').reduce((s,t) => s + t.amount, 0);
+    const dt = _planDate(d);
+    return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth()+1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）${d === today() ? '<small>今天</small>' : ''}</span>
+        <span>${dIn ? '<b class="in">+' + _ldMoney(dIn) + '</b> ' : ''}${dOut ? '<b class="out">−' + _ldMoney(dOut) + '</b>' : ''}</span></div>
+      ${L.map(t => _ldRow(cfg, t)).join('')}</div>`;
+  }).join('');
+  body.innerHTML = `
+    <div class="plan-head">
+      <button class="plan-arw" onclick="ledgerMonth(-1)" aria-label="上個月">‹</button>
+      <div class="plan-nav-center" onclick="ledgerMonth(0)"><span class="plan-nav-date">${y} 年 ${m} 月</span><span class="plan-nav-rel ${isThis ? 'today' : 'plan-nav-back'}">${isThis ? '本月' : '回本月'}</span></div>
+      <button class="plan-arw" onclick="ledgerMonth(1)" aria-label="下個月">›</button>
+    </div>
+    <div class="ld-sum">
+      <div><small>支出</small><b class="out">${_ldMoney(out)}</b></div>
+      <div><small>收入</small><b class="in">${_ldMoney(inc)}</b></div>
+      <div><small>結餘</small><b>${_ldMoney(inc - out)}</b></div>
+    </div>
+    ${bud}
+    <div class="ld-tools">
+      <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
+      <button onclick="ledgerStats()">📊 統計</button>
+      <button onclick="ledgerBudget()">🎯 預算</button>
+      <button onclick="ledgerRecur()">🔁 固定收支</button>
+      <button onclick="ledgerAccounts()">💳 帳戶</button>
+      <button onclick="ledgerCats()">🏷️ 分類</button>
+      <button onclick="ledgerExport()">⬇ 匯出</button>
+    </div>
+    <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;
+  const w = document.getElementById('ld-list');
+  if(w && !w._sw){
+    w._sw = true; let x0 = null, y0 = null;
+    w.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive:true });
+    w.addEventListener('touchend', e => { if(x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) ledgerMonth(dx > 0 ? -1 : 1); }, { passive:true });
+  }
+}
+function _ldRow(cfg, t){
+  const tr = t.type === 'tr';
+  const c = tr ? { icon:'⇄', name:'轉帳' } : _ldCat(cfg, t.type, t.cat);
+  const acc = tr ? _ldAcc(cfg, t.acc).name + ' → ' + _ldAcc(cfg, t.acc2).name : _ldAcc(cfg, t.acc).name;
+  return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
+    <span class="ld-ic">${c.icon}</span>
+    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
+    <span class="ld-amt ${t.type}">${t.type === 'out' ? '−' : t.type === 'in' ? '+' : ''}${_ldMoney(t.amount)}</span></div>`;
+}
+function ledgerMonth(n){ _LD.month = n ? _ldShift(_LD.month || _ldMk(), n) : _ldMk(); renderLedger(); }
+function _ldSheet(id, title, inner, wide){
+  document.getElementById(id)?.remove();
+  const ov = document.createElement('div');
+  ov.className = 'ov on'; ov.id = id;
+  ov.onclick = e => { if(e.target === ov) ov.remove(); };
+  ov.innerHTML = `<div class="sh ld-sh" onclick="event.stopPropagation()" style="max-width:${wide ? 560 : 480}px"><div class="shdl"></div>
+    <div class="sht"><span>${title}</span><button class="shx" onclick="document.getElementById('${id}').remove()">✕</button></div>
+    <div class="ld-shb">${inner}</div></div>`;
+  document.body.appendChild(ov);
+  return ov;
+}
+
+// ── 記一筆／編輯 ───────────────────────────────────────────
+async function ledgerAdd(preset){ return _ldEditor(null, preset || {}); }
+async function ledgerEdit(date, id){
+  const t = (await _ldMonth(date.slice(0,7))).find(x => x.id === id);
+  if(t) _ldEditor(t);
+}
+async function _ldEditor(t, preset){
+  const cfg = await _ldCfg();
+  const isNew = !t;
+  const def = isNew ? { type:preset.type || 'out', amount:'', cat:'', acc:(cfg.accs.find(a=>!a.hidden) || {}).id, acc2:'', note:'', date:preset.date || (_LD.month && _LD.month !== _ldMk() ? _LD.month + '-01' : today()) } : t;
+  // 上次用的帳戶
+  if(isNew){ try{ const la = localStorage.getItem('yc_ld_lastacc'); if(la && cfg.accs.some(a => a.id === la && !a.hidden)) def.acc = la; }catch(e){} }
+  const ov = _ldSheet('ld-ed', isNew ? '記一筆' : '編輯', `
+    <div class="ld-seg" id="ld-type">${[['out','支出'],['in','收入'],['tr','轉帳']].map(([v,n]) => `<button class="${def.type===v?'on':''}" data-v="${v}" onclick="_ldType('${v}')">${n}</button>`).join('')}</div>
+    <div class="ld-amtbox"><span id="ld-sign">${def.type==='in'?'+':def.type==='out'?'−':'⇄'}</span>
+      <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.amount === '' ? '' : def.amount}" autocomplete="off" oninput="_ldAmtHint()">
+    </div>
+    <div class="ld-hint" id="ld-amth">可以打算式，例如 120+35</div>
+    <div id="ld-catbox"></div>
+    <div class="ld-row2">
+      <label><span id="ld-acc-l">${def.type==='tr'?'從':'帳戶'}</span><select id="ld-acc">${cfg.accs.filter(a=>!a.hidden || a.id===def.acc).map(a => `<option value="${a.id}"${a.id===def.acc?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
+      <label id="ld-acc2-w" style="${def.type==='tr'?'':'display:none'}"><span>轉到</span><select id="ld-acc2">${cfg.accs.filter(a=>!a.hidden || a.id===def.acc2).map(a => `<option value="${a.id}"${a.id===def.acc2?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
+      <label><span>日期</span><input type="date" id="ld-date" value="${def.date}"></label>
+    </div>
+    <label class="ld-lbl">備註</label>
+    <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80">
+    <div class="plan-ed-actions">
+      ${!isNew ? `<button class="plan-ed-del" onclick="_ldDelete('${t.date}','${t.id}')">刪除</button>` : `<button class="plan-ed-del ld-again" onclick="_ldSave(true)">存了再記</button>`}
+      <button class="plan-ed-save" onclick="_ldSave(false)">儲存</button>
+    </div>`);
+  ov._t = t; ov._type = def.type; ov._cat = def.cat;
+  _ldRenderCats();
+  if(isNew) setTimeout(() => document.getElementById('ld-amt')?.focus(), 80);
+}
+function _ldAmtHint(){
+  const s = document.getElementById('ld-amt').value, h = document.getElementById('ld-amth');
+  if(!h) return;
+  const v = _ldEval(s);
+  h.textContent = /[+\-*/×÷]/.test(s.replace(/^-/, '')) ? (isNaN(v) ? '算式看不懂' : '＝ ' + _ldMoney(v)) : '可以打算式，例如 120+35';
+}
+async function _ldRenderCats(){
+  const ov = document.getElementById('ld-ed'); if(!ov) return;
+  const cfg = await _ldCfg(), type = ov._type, box = document.getElementById('ld-catbox');
+  if(type === 'tr'){ box.innerHTML = ''; return; }
+  const cats = cfg.cats[type].filter(c => !c.hidden || c.id === ov._cat);
+  if(!cats.some(c => c.id === ov._cat)) ov._cat = (cats[0] || {}).id;
+  box.innerHTML = `<div class="ld-cats">${cats.map(c => `<button class="${c.id===ov._cat?'on':''}" onclick="_ldPickCat('${c.id}')"><span>${c.icon}</span>${esc(c.name)}</button>`).join('')}</div>`;
+}
+function _ldPickCat(id){ const ov = document.getElementById('ld-ed'); ov._cat = id; _ldRenderCats(); }
+function _ldType(v){
+  const ov = document.getElementById('ld-ed'); ov._type = v;
+  document.querySelectorAll('#ld-type button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.getElementById('ld-sign').textContent = v === 'in' ? '+' : v === 'out' ? '−' : '⇄';
+  document.getElementById('ld-acc2-w').style.display = v === 'tr' ? '' : 'none';
+  document.getElementById('ld-acc-l').textContent = v === 'tr' ? '從' : '帳戶';
+  ov._cat = ''; _ldRenderCats();
+}
+async function _ldSave(again){
+  const ov = document.getElementById('ld-ed'); if(!ov) return;
+  const amount = _ldEval(document.getElementById('ld-amt').value);
+  if(!(amount > 0)){ toast('請輸入金額（大於 0）'); return; }
+  const type = ov._type, date = document.getElementById('ld-date').value || today();
+  const acc = document.getElementById('ld-acc').value, acc2 = type === 'tr' ? document.getElementById('ld-acc2').value : '';
+  if(type === 'tr' && acc === acc2){ toast('轉出、轉入是同一個帳戶'); return; }
+  const note = document.getElementById('ld-note').value.trim();
+  const old = ov._t;
+  let cat = type === 'tr' ? '' : ov._cat;
+  if(type !== 'tr' && !cat){ const cfg = await _ldCfg(); cat = (cfg.cats[type].find(c => !c.hidden) || {}).id || ''; }
+  const t = { ...(old || {}), id:old ? old.id : 't' + Date.now(), date, type, amount, cat, acc, acc2, note, at:old ? old.at : Date.now() };
+  if(old && old.date.slice(0,7) !== date.slice(0,7)){
+    const L = await _ldMonth(old.date.slice(0,7)); await _ldSaveMonth(old.date.slice(0,7), L.filter(x => x.id !== old.id));
+  }
+  const L = await _ldMonth(date.slice(0,7));
+  const i = L.findIndex(x => x.id === t.id);
+  if(i >= 0) L[i] = t; else L.push(t);
+  await _ldSaveMonth(date.slice(0,7), L);
+  try{ localStorage.setItem('yc_ld_lastacc', acc); }catch(e){}
+  _LD.month = date.slice(0,7);
+  await _ldBudgetWarn(t);
+  if(again){
+    document.getElementById('ld-amt').value = ''; document.getElementById('ld-note').value = ''; _ldAmtHint();
+    toast('已記下 ✓ ' + _ldMoney(amount));
+    document.getElementById('ld-amt').focus();
+  } else ov.remove();
+  renderLedger();
+}
+async function _ldBudgetWarn(t){
+  if(t.type !== 'out') return;
+  const cfg = await _ldCfg(), mk = t.date.slice(0,7), L = await _ldMonth(mk);
+  const lim = +(cfg.budget.cats || {})[t.cat] || 0;
+  if(lim > 0){
+    const used = L.filter(x => x.type === 'out' && x.cat === t.cat).reduce((s,x) => s + x.amount, 0);
+    if(used > lim){ toast(`⚠ ${_ldCat(cfg,'out',t.cat).name} 這個月超過預算 ${_ldMoney(used - lim)}`, 4000); return; }
+    if(used > lim * .8){ toast(`${_ldCat(cfg,'out',t.cat).name} 預算已用 ${Math.round(used / lim * 100)}%`, 3000); return; }
+  }
+  const B = cfg.budget.total || 0;
+  if(B > 0){
+    const used = L.filter(x => x.type === 'out').reduce((s,x) => s + x.amount, 0);
+    if(used > B) toast(`⚠ 這個月總支出超過預算 ${_ldMoney(used - B)}`, 4000);
+  }
+}
+async function _ldDelete(date, id){
+  if(!await askConfirm('刪除這筆記帳？', '刪掉後無法復原（雲端備份裡的舊版本還在）。', '刪除', '取消', 'danger')) return;
+  const L = await _ldMonth(date.slice(0,7));
+  await _ldSaveMonth(date.slice(0,7), L.filter(x => x.id !== id));
+  document.getElementById('ld-ed')?.remove();
+  renderLedger();
+}
+
+// ── 統計：分類圓餅圖、排行、近 6 個月 ──────────────────────────
+let _ldCharts = [];
+async function ledgerStats(type){
+  type = type || 'out';
+  const cfg = await _ldCfg(), mk = _LD.month || _ldMk();
+  const L = await _ldMonth(mk);
+  const byCat = {};
+  L.filter(t => t.type === type).forEach(t => { byCat[t.cat] = (byCat[t.cat] || 0) + t.amount; });
+  const total = Object.values(byCat).reduce((s,v) => s + v, 0);
+  const rows = Object.entries(byCat).sort((a,b) => b[1] - a[1]);
+  const pal = ['#6ea8fe','#4caf7d','#e0a020','#c87de0','#e05c8a','#3fb8c4','#f08c4a','#8f9bb3','#b5d56a','#d4a5ff','#ff8a80','#80cbc4'];
+  const months = []; for(let i = 5; i >= 0; i--) months.push(_ldShift(mk, -i));
+  const ms = await Promise.all(months.map(_ldMonth));
+  const mOut = ms.map(l => l.filter(t => t.type === 'out').reduce((s,t) => s + t.amount, 0));
+  const mIn = ms.map(l => l.filter(t => t.type === 'in').reduce((s,t) => s + t.amount, 0));
+  const [y, m] = mk.split('-').map(Number);
+  _ldSheet('ld-st', `${y} 年 ${m} 月統計`, `
+    <div class="ld-seg">${[['out','支出'],['in','收入']].map(([v,n]) => `<button class="${type===v?'on':''}" onclick="ledgerStats('${v}')">${n}</button>`).join('')}</div>
+    ${total ? `<div class="ld-pie"><canvas id="ld-pie"></canvas><div class="ld-pie-c"><small>${type==='out'?'支出':'收入'}</small><b>${_ldMoney(total)}</b></div></div>
+    <div class="ld-rank">${rows.map(([cid, v], i) => {
+      const c = _ldCat(cfg, type, cid), lim = type === 'out' ? +(cfg.budget.cats || {})[cid] || 0 : 0;
+      const n = L.filter(t => t.type === type && t.cat === cid).length;
+      return `<div class="ld-rk" onclick="ledgerSearchCat('${cid}')"><span class="ld-ic" style="background:${pal[i % pal.length]}33">${c.icon}</span>
+        <span class="ld-rk-m"><span><b>${esc(c.name)}</b><small>${n} 筆 · ${Math.round(v / total * 100)}%</small></span>
+        <span class="ld-rk-bar"><i style="width:${v / rows[0][1] * 100}%;background:${pal[i % pal.length]}"></i></span>
+        ${lim ? `<small class="${v > lim ? 'over' : ''}">預算 ${_ldMoney(lim)}，${v > lim ? '超支 ' + _ldMoney(v - lim) : '剩 ' + _ldMoney(lim - v)}</small>` : ''}</span>
+        <span class="ld-amt">${_ldMoney(v)}</span></div>`; }).join('')}</div>`
+      : '<div class="plan-wk-none">這個月沒有' + (type==='out'?'支出':'收入') + '</div>'}
+    <div class="gc-h">近 6 個月</div>
+    <div class="ld-bars"><canvas id="ld-bar"></canvas></div>
+    <div class="gc-dim">平均每月支出 ${_ldMoney(Math.round(mOut.reduce((s,v)=>s+v,0) / 6))}，收入 ${_ldMoney(Math.round(mIn.reduce((s,v)=>s+v,0) / 6))}</div>`, true);
+  _ldCharts.forEach(c => { try{ c.destroy(); }catch(e){} }); _ldCharts = [];
+  if(typeof Chart === 'undefined') return;
+  const tc = getComputedStyle(document.body).getPropertyValue('--t2') || '#999';
+  if(total) _ldCharts.push(new Chart(document.getElementById('ld-pie'), { type:'doughnut',
+    data:{ labels:rows.map(([c]) => _ldCat(cfg, type, c).name), datasets:[{ data:rows.map(r => r[1]), backgroundColor:rows.map((_, i) => pal[i % pal.length]), borderWidth:0 }] },
+    options:{ cutout:'68%', plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:x => x.label + ' ' + _ldMoney(x.raw) } } }, maintainAspectRatio:false } }));
+  _ldCharts.push(new Chart(document.getElementById('ld-bar'), { type:'bar',
+    data:{ labels:months.map(x => +x.slice(5) + '月'), datasets:[{ label:'支出', data:mOut, backgroundColor:'#e05c8a' }, { label:'收入', data:mIn, backgroundColor:'#4caf7d' }] },
+    options:{ maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:tc } } }, scales:{ x:{ ticks:{ color:tc }, grid:{ display:false } }, y:{ ticks:{ color:tc }, grid:{ color:'rgba(128,128,128,.15)' } } } } }));
+}
+function ledgerSearchCat(cid){
+  document.getElementById('ld-st')?.remove();
+  if(typeof plannerSearch === 'function') plannerSearch({ src:'ledger', cat:cid });
+}
+
+// ── 預算 ───────────────────────────────────────────────────
+async function ledgerBudget(){
+  const cfg = await _ldCfg(), b = cfg.budget;
+  _ldSheet('ld-bg', '每月預算', `
+    <label class="ld-lbl">每月總支出預算（0＝不設）</label>
+    <input class="plan-ed-input" id="ld-bg-total" inputmode="decimal" value="${b.total || ''}" placeholder="例如 15000">
+    <div class="gc-h">分類預算（可以只設幾個）</div>
+    ${cfg.cats.out.filter(c => !c.hidden).map(c => `<div class="ld-bg-row"><span>${c.icon} ${esc(c.name)}</span>
+      <input class="plan-ed-input" inputmode="decimal" data-c="${c.id}" value="${(b.cats || {})[c.id] || ''}" placeholder="不設"></div>`).join('')}
+    <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_ldBudgetSave()">儲存</button></div>`);
+}
+async function _ldBudgetSave(){
+  const cfg = await _ldCfg();
+  const tv = _ldEval(document.getElementById('ld-bg-total').value);
+  cfg.budget = { total: tv > 0 ? tv : 0, cats:{} };
+  document.querySelectorAll('#ld-bg [data-c]').forEach(i => { const v = _ldEval(i.value); if(v > 0) cfg.budget.cats[i.dataset.c] = v; });
+  await _ldSaveCfg();
+  document.getElementById('ld-bg')?.remove();
+  toast('預算已儲存'); renderLedger();
+}
+
+// ── 固定收支（房租、薪水、訂閱…每月自動記）─────────────────────
+async function ledgerRecur(){
+  const cfg = await _ldCfg();
+  _ldSheet('ld-rc', '固定收支', `
+    <div class="gc-dim">每個月到了那一天自動記一筆（那天沒開 App，下次打開會補上）。</div>
+    ${cfg.recur.length ? cfg.recur.map(r => {
+      const c = r.type === 'tr' ? { icon:'⇄', name:'轉帳' } : _ldCat(cfg, r.type, r.cat);
+      return `<div class="ld-row"><span class="ld-ic">${c.icon}</span><span class="ld-tx"><b>${esc(r.note || c.name)}</b><small>每月 ${r.day} 號 · ${esc(_ldAcc(cfg, r.acc).name)}${r.last ? ' · 已記到 ' + r.last : ''}</small></span>
+        <span class="ld-amt ${r.type}">${r.type==='out'?'−':r.type==='in'?'+':''}${_ldMoney(r.amount)}</span>
+        <button class="ld-x" onclick="_ldRecurDel('${r.id}')" aria-label="刪除">✕</button></div>`; }).join('') : '<div class="plan-wk-none">還沒有固定收支</div>'}
+    <div class="gc-h">新增</div>
+    <div class="ld-seg" id="ld-rc-type">${[['out','支出'],['in','收入']].map(([v,n],i) => `<button class="${i?'':'on'}" data-v="${v}" onclick="document.querySelectorAll('#ld-rc-type button').forEach(b=>b.classList.toggle('on',b===this));_ldRcCats()">${n}</button>`).join('')}</div>
+    <div class="ld-row2">
+      <label><span>金額</span><input id="ld-rc-amt" inputmode="decimal" placeholder="例如 8000"></label>
+      <label><span>每月幾號</span><input id="ld-rc-day" type="number" min="1" max="31" value="${+today().slice(8)}"></label>
+    </div>
+    <div class="ld-row2">
+      <label><span>分類</span><select id="ld-rc-cat"></select></label>
+      <label><span>帳戶</span><select id="ld-rc-acc">${cfg.accs.filter(a=>!a.hidden).map(a => `<option value="${a.id}">${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
+    </div>
+    <label class="ld-lbl">名稱</label><input class="plan-ed-input" id="ld-rc-note" placeholder="例如：房租、手機月租、Netflix" maxlength="40">
+    <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_ldRecurAdd()">新增固定收支</button></div>`);
+  _ldRcCats();
+}
+async function _ldRcCats(){
+  const cfg = await _ldCfg(), t = document.querySelector('#ld-rc-type .on')?.dataset.v || 'out';
+  const s = document.getElementById('ld-rc-cat'); if(!s) return;
+  s.innerHTML = cfg.cats[t].filter(c => !c.hidden).map(c => `<option value="${c.id}">${c.icon} ${esc(c.name)}</option>`).join('');
+}
+async function _ldRecurAdd(){
+  const cfg = await _ldCfg();
+  const type = document.querySelector('#ld-rc-type .on')?.dataset.v || 'out';
+  const amount = _ldEval(document.getElementById('ld-rc-amt').value), day = Math.min(31, Math.max(1, parseInt(document.getElementById('ld-rc-day').value) || 1));
+  if(!(amount > 0)){ toast('請輸入金額'); return; }
+  const cm = _ldMk();
+  // 這個月的那天已經過了：從下個月開始（不補記這個月）
+  const start = +today().slice(8) > day ? _ldShift(cm, 1) : cm;
+  cfg.recur.push({ id:'r' + Date.now(), type, amount, day, cat:document.getElementById('ld-rc-cat').value, acc:document.getElementById('ld-rc-acc').value,
+    note:document.getElementById('ld-rc-note').value.trim(), start, last:'' });
+  await _ldSaveCfg();
+  toast(start === cm ? '已新增，今天就是記帳日會馬上記一筆' : '已新增，從下個月 ' + day + ' 號開始記');
+  await renderLedger(); ledgerRecur();
+}
+async function _ldRecurDel(id){
+  if(!await askConfirm('刪除這個固定收支？', '以後不會再自動記；已經記下的那些筆不會刪。', '刪除', '取消', 'danger')) return;
+  const cfg = await _ldCfg(); cfg.recur = cfg.recur.filter(r => r.id !== id); await _ldSaveCfg(); ledgerRecur();
+}
+
+// ── 帳戶與餘額 ─────────────────────────────────────────────
+async function ledgerAccounts(){
+  const cfg = await _ldCfg(), all = await _ldAllTx();
+  const bal = {}; cfg.accs.forEach(a => bal[a.id] = +a.init || 0);
+  all.forEach(t => {
+    if(t.type === 'out') bal[t.acc] = (bal[t.acc] || 0) - t.amount;
+    else if(t.type === 'in') bal[t.acc] = (bal[t.acc] || 0) + t.amount;
+    else { bal[t.acc] = (bal[t.acc] || 0) - t.amount; bal[t.acc2] = (bal[t.acc2] || 0) + t.amount; }
+  });
+  const vis = cfg.accs.filter(a => !a.hidden);
+  const tot = vis.reduce((s,a) => s + (bal[a.id] || 0), 0);
+  _ldSheet('ld-ac', '帳戶', `
+    <div class="ld-sum one"><div><small>全部帳戶合計</small><b>${_ldMoney(tot)}</b></div></div>
+    ${vis.map(a => `<div class="ld-ac">
+      <span class="ld-ic">${a.icon}</span>
+      <span class="ld-tx"><input class="ld-ac-n" data-a="${a.id}" data-f="name" value="${esc(a.name)}" maxlength="16"><small>起始金額 <input class="ld-ac-i" data-a="${a.id}" data-f="init" inputmode="decimal" value="${a.init || 0}"></small></span>
+      <span class="ld-amt ${(bal[a.id]||0) < 0 ? 'out' : ''}">${_ldMoney(bal[a.id] || 0)}</span>
+      <button class="ld-x" onclick="_ldAccHide('${a.id}')" aria-label="移除">✕</button></div>`).join('')}
+    <div class="plan-ed-actions"><button class="plan-ed-del" onclick="_ldAccAdd()">＋ 新增帳戶</button><button class="plan-ed-save" onclick="_ldAccSave()">儲存</button></div>
+    <div class="gc-dim">餘額＝起始金額＋收入−支出±轉帳（全部月份）。信用卡可以把起始金額設成負的欠款。</div>`);
+}
+async function _ldAccSave(silent){
+  const cfg = await _ldCfg();
+  document.querySelectorAll('#ld-ac [data-a]').forEach(i => {
+    const a = cfg.accs.find(x => x.id === i.dataset.a); if(!a) return;
+    if(i.dataset.f === 'name'){ if(i.value.trim()) a.name = i.value.trim(); }
+    else { const v = _ldEval(i.value); a.init = isNaN(v) ? (i.value.trim() === '' ? 0 : a.init) : v; }
+  });
+  await _ldSaveCfg();
+  if(!silent){ document.getElementById('ld-ac')?.remove(); toast('帳戶已儲存'); renderLedger(); }
+}
+async function _ldAccAdd(){
+  await _ldAccSave(true);
+  const cfg = await _ldCfg();
+  cfg.accs.push({ id:'a' + Date.now(), name:'新帳戶', icon:'👛', init:0 });
+  await _ldSaveCfg(); ledgerAccounts();
+}
+async function _ldAccHide(id){
+  if(!await askConfirm('移除這個帳戶？', '以前記在這個帳戶的帳不會刪，只是以後不能再選。', '移除', '取消')) return;
+  await _ldAccSave(true);
+  const cfg = await _ldCfg(), a = cfg.accs.find(x => x.id === id); if(a) a.hidden = true;
+  await _ldSaveCfg(); ledgerAccounts();
+}
+
+// ── 分類管理 ───────────────────────────────────────────────
+async function ledgerCats(type){
+  type = type || 'out';
+  const cfg = await _ldCfg();
+  _ldSheet('ld-ct', '分類', `
+    <div class="ld-seg">${[['out','支出'],['in','收入']].map(([v,n]) => `<button class="${type===v?'on':''}" onclick="_ldCatSave(true).then(()=>ledgerCats('${v}'))">${n}</button>`).join('')}</div>
+    <div id="ld-ct-list" data-t="${type}">${cfg.cats[type].filter(c => !c.hidden).map(c => `<div class="ld-ct">
+      <input class="ld-ct-i" data-c="${c.id}" data-f="icon" value="${esc(c.icon)}" maxlength="4">
+      <input class="plan-ed-input" data-c="${c.id}" data-f="name" value="${esc(c.name)}" maxlength="12">
+      <button class="ld-x" onclick="_ldCatHide('${type}','${c.id}')" aria-label="移除">✕</button></div>`).join('')}</div>
+    <div class="plan-ed-actions"><button class="plan-ed-del" onclick="_ldCatAdd('${type}')">＋ 新增分類</button><button class="plan-ed-save" onclick="_ldCatSave()">儲存</button></div>
+    <div class="gc-dim">圖示可以換成任何 emoji。移除的分類，以前的帳照樣顯示。</div>`);
+}
+async function _ldCatSave(silent){
+  const cfg = await _ldCfg(), box = document.getElementById('ld-ct-list'); if(!box) return;
+  const t = box.dataset.t;
+  box.querySelectorAll('[data-c]').forEach(i => {
+    const c = cfg.cats[t].find(x => x.id === i.dataset.c); if(!c || !i.value.trim()) return;
+    c[i.dataset.f] = i.value.trim();
+  });
+  await _ldSaveCfg();
+  if(!silent){ document.getElementById('ld-ct')?.remove(); toast('分類已儲存'); renderLedger(); }
+}
+async function _ldCatAdd(t){ await _ldCatSave(true); const cfg = await _ldCfg(); cfg.cats[t].push({ id:'c' + Date.now(), name:'新分類', icon:'🏷️' }); await _ldSaveCfg(); ledgerCats(t); }
+async function _ldCatHide(t, id){ await _ldCatSave(true); const cfg = await _ldCfg(), c = cfg.cats[t].find(x => x.id === id); if(c) c.hidden = true; await _ldSaveCfg(); ledgerCats(t); }
+
+// ── 匯出 CSV（Excel 可直接開）────────────────────────────────
+async function ledgerExport(){
+  const cfg = await _ldCfg(), all = (await _ldAllTx()).sort((a,b) => a.date.localeCompare(b.date) || (a.at||0) - (b.at||0));
+  if(!all.length){ toast('還沒有記帳資料'); return; }
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['日期','類型','金額','分類','帳戶','轉入帳戶','備註']].concat(all.map(t => [t.date, t.type === 'out' ? '支出' : t.type === 'in' ? '收入' : '轉帳', t.amount,
+    t.type === 'tr' ? '' : _ldCat(cfg, t.type, t.cat).name, _ldAcc(cfg, t.acc).name, t.type === 'tr' ? _ldAcc(cfg, t.acc2).name : '', t.note || '']));
+  dl('﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), '記帳_' + today() + '.csv', 'text/csv');
+  toast('已匯出 ' + all.length + ' 筆');
+}

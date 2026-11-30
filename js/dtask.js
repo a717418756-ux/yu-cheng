@@ -240,7 +240,7 @@ async function dtaskSyncAuto(){
   try{ usage = await da('usageLogs'); }catch(e){}
   try{ if(typeof _getFitData==='function') fit = await _getFitData(todayStr); }catch(e){}
   try{
-    const pv = await getSetting('plan_' + todayStr);
+    const pv = typeof _planEventsFor === 'function' ? await _planEventsFor(todayStr) : await getSetting('plan_' + todayStr);   // v4.80 含重複事件
     if(Array.isArray(pv)) planEvents = pv;
   }catch(e){}
 

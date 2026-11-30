@@ -86,6 +86,7 @@ async function renderHome(){  try{
   renderDtask().catch(()=>{});
   if(typeof renderMilestones==='function') renderMilestones().catch(()=>{});
   if(typeof renderPlan==='function' && typeof _plannerTab!=='undefined' && _plannerTab==='plan') renderPlan().catch(()=>{});
+  if(typeof renderLedger==='function' && typeof _plannerTab!=='undefined' && _plannerTab==='ledger') renderLedger().catch(()=>{});
 
   // 考試倒數
   renderCountdown();

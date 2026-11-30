@@ -154,39 +154,35 @@ async function _msSaveStages(){
     toast('已儲存複習階段');
     document.getElementById('ms-edit-ov')?.remove();
     renderMilestones();
+    if(typeof _planChanged==='function') _planChanged();   // v4.80 同步到 Google 日曆
   }catch(e){ logError('msSave', e); toast('儲存失敗'); }
 }
 
 // ════════════════════════════════════════════════════════════
-// 【學習規劃：里程碑/計畫表 tab 切換】
+// 【學習規劃：里程碑／計畫表／記帳 tab 切換】（v4.80 多了記帳、搜尋）
 // ════════════════════════════════════════════════════════════
 let _plannerTab = 'ms';
 function switchPlanner(tab){
   _plannerTab = tab;
-  const msPanel = document.getElementById('planner-ms');
-  const planPanel = document.getElementById('planner-plan');
-  const msTab = document.getElementById('ptab-ms');
-  const planTab = document.getElementById('ptab-plan');
-  if(tab==='ms'){
-    if(msPanel) msPanel.style.display='';
-    if(planPanel) planPanel.style.display='none';
-    msTab?.classList.add('active');
-    planTab?.classList.remove('active');
-  } else {
-    if(msPanel) msPanel.style.display='none';
-    if(planPanel) planPanel.style.display='';
-    planTab?.classList.add('active');
-    msTab?.classList.remove('active');
-    if(typeof renderPlan==='function') renderPlan().catch(()=>{});
+  for(const t of ['ms','plan','ledger']){
+    const p = document.getElementById('planner-' + t), b = document.getElementById('ptab-' + t);
+    if(p) p.style.display = t === tab ? '' : 'none';
+    b?.classList.toggle('active', t === tab);
   }
+  if(tab === 'plan' && typeof renderPlan === 'function') renderPlan().catch(()=>{});
+  if(tab === 'ledger' && typeof renderLedger === 'function') renderLedger().catch(()=>{});
+  if(tab === 'ms') renderMilestones().catch(()=>{});
 }
 
-// 編輯鈕：依當前 tab 決定動作（里程碑→階段設定；計畫表→新增今日事件）
+// 編輯鈕：依當前 tab 決定動作（里程碑→階段設定；計畫表→新增事件；記帳→記一筆）
 function plannerEditAction(){
   if(_plannerTab==='ms'){
     openMilestoneEdit();
+  } else if(_plannerTab==='ledger'){
+    if(typeof ledgerAdd==='function') ledgerAdd();
   } else {
-    const key = (typeof _planDateKey==='function') ? _planDateKey(0) : today();
+    const key = (typeof _planDateKey==='function') ? (_planView==='month' && _planMonthSel ? _planMonthSel : _planDateKey(Math.max(0,_planOffset))) : today();
+    if(key < today()){ toast('過去的日子不能新增'); return; }
     if(typeof _openPlanEditor==='function') _openPlanEditor(key, null, 540);
   }
 }

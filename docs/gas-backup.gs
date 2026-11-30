@@ -11,12 +11,17 @@
        → 就算某台裝置誤蓋，前幾份都還在，還原時可以選版本
      · info：只讀備份時間、裝置、筆數（存在檔案說明），不用下載整份
      · list：列出目前備份與歷史版本
+   v3（v4.80）多了 Google 日曆同步（計畫表、里程碑 ↔ 你的 Google 日曆）：
+     · 更新後重新部署時，Google 會再問一次權限，多了「日曆」→ 按允許
+     · App 的事件寫進一個專用日曆「Y.C. 計畫」（自動建立，只動這個日曆）
+     · 你其他日曆的行程只讀，顯示在 App 的計畫表上，不會改到
    ══════════════════════════════════════════════════════════════ */
 
 const PASSWORD = '請改成你的密碼';          // ← 必須與 App 設定頁的「自訂密碼」相同
 const KEEP = 10;                             // 歷史版本保留份數
 const HIST_FOLDER = 'YC_Platform_backup_history';
-const FEATURES = ['info', 'list', 'history'];
+const FEATURES = ['info', 'list', 'history', 'calendar'];
+const YC_CAL = 'Y.C. 計畫';                   // App 事件寫進這個日曆（只動這個）
 
 function doPost(e) {
   let req;
@@ -32,6 +37,9 @@ function doPost(e) {
       case 'restore': return out_(restore_(name, req.fileId));
       case 'info':    return out_(info_(name));
       case 'list':    return out_(list_(name));
+      case 'calList': return out_(calList_());
+      case 'calPull': return out_(calPull_(req));
+      case 'calPush': return out_(calPush_(req));
       default:        return out_({ ok: false, error: '不支援的動作：' + req.action });
     }
   } catch (err) {
@@ -41,7 +49,7 @@ function doPost(e) {
   }
 }
 
-function doGet() { return out_({ ok: true, msg: 'Y.C. backup script v2' }); }
+function doGet() { return out_({ ok: true, msg: 'Y.C. backup script v3' }); }
 
 function out_(o) {
   o.features = FEATURES;
@@ -142,3 +150,84 @@ function row_(f, current) {
            updated: f.getLastUpdated().toISOString(),
            time: (i && i.exportedAt) || f.getLastUpdated().toISOString(), info: i };
 }
+
+/* ── Google 日曆同步（v3）──────────────────────────────────────── */
+function ycCal_() {
+  const L = CalendarApp.getCalendarsByName(YC_CAL);
+  if (L.length) return L[0];
+  const c = CalendarApp.createCalendar(YC_CAL);
+  try { c.setColor(CalendarApp.Color.BLUE); } catch (e) {}
+  return c;
+}
+function ymd_(d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
+function day_(s) { const a = String(s).split('-').map(Number); return new Date(a[0], a[1] - 1, a[2]); }
+
+// 你的日曆清單（不含「Y.C. 計畫」）
+function calList_() {
+  const yc = CalendarApp.getCalendarsByName(YC_CAL).map(c => c.getId());
+  const cals = CalendarApp.getAllCalendars().filter(c => yc.indexOf(c.getId()) < 0).map(c => ({
+    id: c.getId(), name: c.getName(), color: c.getColor(), primary: c.isMyPrimaryCalendar ? c.isMyPrimaryCalendar() : false,
+    hidden: c.isHidden ? c.isHidden() : false
+  }));
+  return { ok: true, calendars: cals };
+}
+
+// 讀你的日曆行程（只讀）：req.from / req.to = 'YYYY-MM-DD'（含），req.ids = 要讀的日曆
+function calPull_(req) {
+  const from = day_(req.from), to = day_(req.to); to.setDate(to.getDate() + 1);
+  const yc = CalendarApp.getCalendarsByName(YC_CAL).map(c => c.getId());
+  const ids = Array.isArray(req.ids) && req.ids.length ? req.ids : [CalendarApp.getDefaultCalendar().getId()];
+  const out = [];
+  ids.forEach(id => {
+    if (yc.indexOf(id) >= 0) return;
+    const c = CalendarApp.getCalendarById(id); if (!c) return;
+    const cn = c.getName(), cc = c.getColor();
+    c.getEvents(from, to).forEach(ev => {
+      if (out.length >= 1500) return;
+      const all = ev.isAllDayEvent();
+      let e2 = all ? ev.getAllDayEndDate() : ev.getEndTime();
+      out.push({
+        gid: ev.getId() + '@' + (all ? ymd_(ev.getAllDayStartDate()) : ev.getStartTime().getTime()),
+        cal: id, calName: cn, color: cc, title: ev.getTitle() || '（無標題）', allDay: all,
+        start: all ? ymd_(ev.getAllDayStartDate()) : ev.getStartTime().getTime(),
+        end: all ? ymd_(new Date(e2.getTime() - 86400000)) : e2.getTime(),   // 全天：含最後一天
+        loc: ev.getLocation() || '', desc: String(ev.getDescription() || '').slice(0, 500)
+      });
+    });
+  });
+  return { ok: true, events: out };
+}
+
+// 把 App 的事件寫進「Y.C. 計畫」：同一範圍內以 App 為準（新增、修改、刪掉 App 已經沒有的）
+//   req.events = [{ k, title, allDay, start, end, desc, remind }]
+//   全天：start/end = 'YYYY-MM-DD'（end 含）；有時間：毫秒；remind = 提前幾分鐘提醒（-1 不提醒）
+function calPush_(req) {
+  const cal = ycCal_();
+  const from = day_(req.from), to = day_(req.to); to.setDate(to.getDate() + 1);
+  const want = {}; (req.events || []).forEach(e => { if (e && e.k) want[e.k] = e; });
+  const sig = e => JSON.stringify([e.title, !!e.allDay, e.start, e.end, e.desc || '', e.remind == null ? -1 : e.remind]);
+  let add = 0, upd = 0, del = 0, keep = 0;
+  const met = {}, same = {};
+  cal.getEvents(from, to).forEach(ev => {
+    const k = ev.getTag('yck');
+    if (!k || !want[k] || met[k]) { ev.deleteEvent(); del++; return; }   // App 已經沒有，或重複
+    met[k] = true;
+    if (ev.getTag('ycs') === sig(want[k])) { same[k] = true; keep++; return; }
+    ev.deleteEvent(); upd++;                                              // 改過：刪掉重建
+  });
+  Object.keys(want).forEach(k => {
+    if (same[k]) return;
+    const e = want[k];
+    const ev = e.allDay
+      ? (e.end && e.end !== e.start
+          ? cal.createAllDayEvent(e.title, day_(e.start), new Date(day_(e.end).getTime() + 86400000), { description: e.desc || '' })
+          : cal.createAllDayEvent(e.title, day_(e.start), { description: e.desc || '' }))
+      : cal.createEvent(e.title, new Date(e.start), new Date(e.end), { description: e.desc || '' });
+    ev.setTag('yck', k); ev.setTag('ycs', sig(e));
+    ev.removeAllReminders();
+    if (e.remind != null && e.remind >= 0) ev.addPopupReminder(e.remind);
+    add++;
+  });
+  return { ok: true, added: add - upd, updated: upd, deleted: del, kept: keep, calendar: YC_CAL };
+}
+

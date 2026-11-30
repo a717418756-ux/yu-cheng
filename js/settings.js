@@ -1503,7 +1503,8 @@ const Settings = {
   localBackup, localRestore, saveAzureKey, openDebugPanel, removeGuessQs,
   _snapOrAsk,   // data.js 的考古題更正套用前也要存快照
   checkRestoreInterrupted,  // app.js 啟動時檢查上次還原是否中斷
-  setReviewAlgo, setReviewRet   // v4.56 複習排程設定（設定頁的選單）
+  setReviewAlgo, setReviewRet,  // v4.56 複習排程設定（設定頁的選單）
+  _gasCall                      // v4.80 gcal.js 的 Google 日曆同步共用（重試、錯誤說明）
 };
 window.Settings = Settings;
 Object.assign(window, Settings);
