@@ -1588,7 +1588,7 @@ function _vvNextList(id){
   return [...order.filter(m => cat && m.category === cat), ...order.filter(m => !cat || m.category !== cat)];
 }
 // 關掉目前這部（存看到哪、釋放檔案）
-async function _vvTeardown(){
+async function _vvTeardown(keepFs){
   const v = _VV.el, id = _VV.id;
   clearTimeout(_VV.hideT); clearTimeout(_VV.tapT); clearTimeout(_VV.endT); clearTimeout(_VV.holdT); clearTimeout(_VV.fxT);
   _VV.el = null; _VV.id = 0;
@@ -1601,7 +1601,7 @@ async function _vvTeardown(){
   }
   const ov = document.getElementById('video-player-ov');
   if(ov){ if(ov._kd) document.removeEventListener('keydown', ov._kd, true); ov.remove(); }
-  if(_VV.fs){   // 全螢幕中關掉：轉回直向
+  if(_VV.fs && !keepFs){   // 全螢幕中關掉：轉回直向（換下一部時保持全螢幕）
     _VV.fs = false;
     try{ const NP = window.Capacitor?.Plugins?.YcPlayer; if(window.Capacitor?.isNativePlatform?.() && NP?.setOrientation) NP.setOrientation({ mode:'auto' }).catch(()=>{}); else if(document.fullscreenElement) document.exitFullscreen?.().catch(()=>{}); }catch(_){}
   }
@@ -1622,7 +1622,9 @@ async function playVideo(id){
     toast('此影片無附加檔案，可在詳情中刪除');
     return;
   }
-  await _vvTeardown();
+  const keepFs = _VV.fs;
+  await _vvTeardown(keepFs);
+  _VV.fs = false;
   try{ if(_audioEl && !_audioEl.paused) _audioEl.pause(); }catch(_){}   // 音樂在播：先暫停（同時只播一個）
 
   _M.nowId  =id;
@@ -1696,6 +1698,7 @@ async function playVideo(id){
   if(full.ytSrc && typeof ytSbAttach==='function') ytSbAttach(v, full.ytSrc);   // v4.56 自動跳過業配（SponsorBlock）
   _vvBind(ov, v);
   _vvRenderList(id);
+  if(keepFs) _vvFull(true);
   v.play().catch(()=>{ _vvShow(true); });
 
   // 更新播放記錄
