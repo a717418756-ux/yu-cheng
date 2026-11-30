@@ -46,7 +46,7 @@ function _ldAcc(cfg, id){ return cfg.accs.find(x => x.id === id) || { id, name:'
 function _ldShift(mk, n){ const [y,m] = mk.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return ymd(d).slice(0, 7); }
 // 金額可以打算式：120+35、3*45
 function _ldEval(s){
-  s = String(s || '').replace(/[，,\s]/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/');
+  s = String(s || '').replace(/[，,\s]/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/').replace(/[−－]/g, '-').replace(/＋/g, '+');
   if(!s) return NaN;
   if(!/^[\d.+\-*/()]+$/.test(s)) return NaN;
   try{ const v = Function('"use strict";return (' + s + ')')(); return isFinite(v) ? Math.round(v * 100) / 100 : NaN; }catch(e){ return NaN; }
@@ -173,7 +173,7 @@ async function _ldEditor(t, preset){
   const ov = _ldSheet('ld-ed', isNew ? '記一筆' : '編輯', `
     <div class="ld-seg" id="ld-type">${[['out','支出'],['in','收入'],['tr','轉帳']].map(([v,n]) => `<button class="${def.type===v?'on':''}" data-v="${v}" onclick="_ldType('${v}')">${n}</button>`).join('')}</div>
     <div class="ld-amtbox"><span id="ld-sign">${def.type==='in'?'+':def.type==='out'?'−':'⇄'}</span>
-      <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.amount === '' ? '' : def.amount}" autocomplete="off" oninput="_ldAmtHint()">
+      <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.amount}" autocomplete="off" oninput="_ldAmtHint()">
     </div>
     <div class="ld-hint" id="ld-amth">可以打算式，例如 120+35</div>
     <div class="ld-ops">${['+','−','×','÷','='].map(o => `<button type="button" onmousedown="event.preventDefault()" onclick="_ldOp('${o}')">${o}</button>`).join('')}</div>
@@ -321,7 +321,7 @@ async function ledgerStats(type){
 }
 function ledgerSearchCat(cid){
   document.getElementById('ld-st')?.remove();
-  if(typeof plannerSearch === 'function') plannerSearch({ src:'ledger', cat:cid });
+  if(typeof plannerSearch === 'function') plannerSearch({ src:'ledger', cat:cid, ym:_LD.month || _ldMk() });
 }
 
 // ── 預算 ───────────────────────────────────────────────────
@@ -385,7 +385,7 @@ async function _ldRecurAdd(){
   cfg.recur.push({ id:'r' + Date.now(), type, amount, day, cat:document.getElementById('ld-rc-cat').value, acc:document.getElementById('ld-rc-acc').value,
     note:document.getElementById('ld-rc-note').value.trim(), start, last:'' });
   await _ldSaveCfg();
-  toast(start === cm ? '已新增，今天就是記帳日會馬上記一筆' : '已新增，從下個月 ' + day + ' 號開始記');
+  toast(start !== cm ? '已新增，從下個月 ' + day + ' 號開始記' : +today().slice(8) === day ? '已新增，今天就記一筆' : '已新增，這個月 ' + day + ' 號開始記');
   await renderLedger(); ledgerRecur();
 }
 async function _ldRecurDel(id){

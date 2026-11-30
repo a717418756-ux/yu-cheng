@@ -2,7 +2,7 @@
 // 【學習規劃搜尋】（v4.80）一個搜尋框找：計畫表事件（含重複、全天）、里程碑、Google 日曆行程、記帳
 //   空白分開＝每個字都要有；可以打金額（例如 120）；可以篩來源、日期範圍；記帳結果直接加總
 // ════════════════════════════════════════════════════════════
-const _PS = { q:'', src:'all', range:'all', cat:'', items:null, t:0 };
+const _PS = { q:'', src:'all', range:'all', cat:'', ym:'', items:null, t:0 };
 
 async function _psIndex(){
   const tk = today(), items = [];
@@ -42,7 +42,8 @@ async function plannerSearch(opts){
   _PS.items = null;
   if(opts.src) _PS.src = opts.src;
   _PS.cat = opts.cat || '';
-  if(opts.cat){ _PS.range = 'month'; _PS.q = ''; }
+  _PS.ym = opts.ym || '';          // 指定月份（統計頁點分類進來）
+  if(opts.cat){ _PS.range = 'all'; _PS.q = ''; }
   document.getElementById('ps-ov')?.remove();
   const ov = document.createElement('div');
   ov.className = 'ov on'; ov.id = 'ps-ov';
@@ -60,8 +61,8 @@ async function plannerSearch(opts){
   const go = () => { clearTimeout(_PS.t); _PS.t = setTimeout(() => { _PS.q = q.value; _psRender(); }, 180); };
   q.addEventListener('input', e => { if(e.isComposing) return; go(); });   // 注音選字中先不搜
   q.addEventListener('compositionend', go);
-  ov.querySelectorAll('#ps-src button').forEach(b => b.onclick = () => { _PS.src = b.dataset.v; _PS.cat = ''; ov.querySelectorAll('#ps-src button').forEach(x => x.classList.toggle('on', x === b)); _psRender(); });
-  ov.querySelectorAll('#ps-range button').forEach(b => b.onclick = () => { _PS.range = b.dataset.v; ov.querySelectorAll('#ps-range button').forEach(x => x.classList.toggle('on', x === b)); _psRender(); });
+  ov.querySelectorAll('#ps-src button').forEach(b => b.onclick = () => { _PS.src = b.dataset.v; _PS.cat = ''; _PS.ym = ''; ov.querySelectorAll('#ps-src button').forEach(x => x.classList.toggle('on', x === b)); _psRender(); });
+  ov.querySelectorAll('#ps-range button').forEach(b => b.onclick = () => { _PS.range = b.dataset.v; _PS.ym = ''; ov.querySelectorAll('#ps-range button').forEach(x => x.classList.toggle('on', x === b)); _psRender(); });
   if(!opts.cat) setTimeout(() => q.focus(), 80);
   _PS.items = await _psIndex();
   _psRender();
@@ -77,7 +78,7 @@ function _psRender(){
   const tk = today(), toks = _PS.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const inRange = d => _PS.range === 'all' ? true : _PS.range === 'month' ? d.slice(0,7) === tk.slice(0,7)
     : _PS.range === 'past30' ? d >= _planAddDays(tk, -30) && d <= tk : _PS.range === 'future' ? d >= tk : d.slice(0,4) === tk.slice(0,4);
-  let res = _PS.items.filter(it => (_PS.src === 'all' || it.src === _PS.src) && (!_PS.cat || it.cat === _PS.cat) && inRange(it.date)
+  let res = _PS.items.filter(it => (_PS.src === 'all' || it.src === _PS.src) && (!_PS.cat || it.cat === _PS.cat) && (!_PS.ym || it.date.startsWith(_PS.ym)) && inRange(it.date)
     && toks.every(t => (it.title + ' ' + it.note + ' ' + it.sub + ' ' + it.date).toLowerCase().includes(t)));
   if(!toks.length && !_PS.cat && _PS.src === 'all' && _PS.range === 'all'){
     box.innerHTML = '<div class="plan-wk-none">打字搜尋，或選上面的分類、日期範圍</div>'; return;
@@ -88,7 +89,7 @@ function _psRender(){
   const sumOut = lg.filter(r => r.type === 'out').reduce((s,r) => s + r.amount, 0), sumIn = lg.filter(r => r.type === 'in').reduce((s,r) => s + r.amount, 0);
   const label = { plan:'計畫', ms:'里程碑', g:'Google', ledger:'記帳' };
   const total = res.length; res = res.slice(0, 300);
-  box.innerHTML = (lg.length ? `<div class="ps-sum">記帳 ${lg.length} 筆${_PS.cat ? '（' + esc(lg[0]?.catName || '') + '）' : ''}：${sumOut ? '支出 <b class="out">' + _ldMoney(sumOut) + '</b>' : ''}${sumOut && sumIn ? '　' : ''}${sumIn ? '收入 <b class="in">' + _ldMoney(sumIn) + '</b>' : ''}</div>` : '')
+  box.innerHTML = (lg.length ? `<div class="ps-sum">記帳 ${lg.length} 筆${_PS.cat ? '（' + esc(lg[0]?.catName || '') + (_PS.ym ? '・' + +_PS.ym.slice(5) + ' 月' : '') + '）' : ''}：${sumOut ? '支出 <b class="out">' + _ldMoney(sumOut) + '</b>' : ''}${sumOut && sumIn ? '　' : ''}${sumIn ? '收入 <b class="in">' + _ldMoney(sumIn) + '</b>' : ''}</div>` : '')
     + (total ? `<div class="ps-n">找到 ${total} 筆${total > 300 ? '（顯示前 300 筆）' : ''}</div>` : '<div class="plan-wk-none">找不到</div>')
     + res.map((r, i) => {
       const d = _planDate(r.date);

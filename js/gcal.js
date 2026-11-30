@@ -6,7 +6,7 @@
 //   ★ 舊版腳本不認識日曆動作，可能把不認識的請求當成備份 → 先用 GET 確認腳本有 'calendar' 才送
 // 設定 gcal_cfg = { on, ids:[日曆 id], push, at, err, last }；快取 gcal_cache = { at, events }
 // ════════════════════════════════════════════════════════════
-const _GC = { cache:null, busy:false, soonT:0, feat:{}, cals:null };
+const _GC = { cache:null, busy:false, again:false, soonT:0, feat:{}, cals:null };
 const _GC_PULL = [-31, 180];   // 讀 Google：過去一個月～未來半年
 const _GC_PUSH = [-3, 60];     // 寫 Google：前 3 天～未來 60 天（重複事件會展開成一天一筆）
 
@@ -87,7 +87,7 @@ async function _gcBuildPush(fromK, toK){
 }
 
 async function gcalSync(manual){
-  if(_GC.busy){ if(manual) toast('正在同步…'); return; }
+  if(_GC.busy){ _GC.again = true; if(manual) toast('正在同步…'); return; }
   const c = await _gcCfg();
   if(!c.on && !manual) return;
   _GC.busy = true; _gcRefreshBadge();
@@ -117,6 +117,7 @@ async function gcalSync(manual){
     logError('gcalSync', e);
   }finally{
     _GC.busy = false;
+    if(_GC.again){ _GC.again = false; setTimeout(() => gcalSync(false), 1000); }
     await _gcRefreshBadge();
     if(document.getElementById('gc-sheet')) _gcRenderSheet();
     if(typeof _plannerTab !== 'undefined' && _plannerTab === 'plan' && typeof renderPlan === 'function') renderPlan();
@@ -182,8 +183,9 @@ async function _gcPickCal(id, on){
   const c = await _gcCfg();
   let ids = (c.ids || []).slice();
   if(!ids.length && _GC.cals) ids = _GC.cals.filter(x => x.primary).map(x => x.id);   // 原本預設只讀主要日曆
-  ids = on ? [...new Set([...ids, id])] : ids.filter(x => x !== id);
-  c.ids = ids; c.at = 0; await _gcSetCfg(c);
+  ids = on ? [...new Set([...ids.filter(x => x !== 'none'), id])] : ids.filter(x => x !== id);
+  c.ids = ids.length ? ids : ['none'];   // 一個都不勾：不讀任何日曆（空清單 Apps Script 會改讀主要日曆）
+  c.at = 0; await _gcSetCfg(c);
 }
 async function _gcLoadCals(){
   try{

@@ -26,7 +26,6 @@ const _M = {
 
 // 音頻播放器實例（全域唯一）
 let _audioEl = null;
-let _vinylTimer = null;   // 黑膠旋轉 animation
 let _sleepTimer = null;   // 睡眠定時器
 
 // ════════════════════════════════════════════════════════════
@@ -46,7 +45,14 @@ function _mnP(){
 }
 const _mnB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 // 把 Blob 存成原生端的檔案（已經有、大小一樣就不再複製）→ file:// 網址
-async function _mnFile(name, blob){
+const _mnWriting = {};
+function _mnFile(name, blob){
+  const p = (_mnWriting[name] || Promise.resolve()).catch(() => {}).then(() => _mnFileNow(name, blob));
+  _mnWriting[name] = p;
+  p.finally(() => { if(_mnWriting[name] === p) delete _mnWriting[name]; }).catch(() => {});
+  return p;
+}
+async function _mnFileNow(name, blob){
   const P = _mnP(), F = window.Capacitor.Plugins.YcFolder;
   const r = await P.mediaFile({ name });
   if(r.size && r.size === blob.size) return r.uri;
@@ -1810,7 +1816,7 @@ function _vvBind(ov, v){
     if(b){
       e.stopPropagation();
       const a = b.dataset.vv;
-      if(a === 'close') closeVideoPlayer(_VV.id);
+      if(a === 'close') closeVideoPlayer();
       else if(a === 'more') _openVideoMenu(_VV.id, b);
       else if(a === 'play') _vvToggle();
       else if(a === 'b10'){ _vvSeek(-10); _vvShow(true); }
@@ -1989,13 +1995,15 @@ async function _vvpToggleFavMenu(id, btn){
     if(icon) icon.textContent = m.favorite ? '♥' : '♡';
     if(lbl)  lbl.textContent  = m.favorite ? '已收藏' : '收藏';
     if(favBtn) favBtn.style.color = m.favorite ? '#ec4899' : 'rgba(255,255,255,0.7)';
+    const chip = document.getElementById('vv-fav');
+    if(chip && _VV.id === id){ chip.classList.toggle('on', m.favorite); chip.textContent = m.favorite ? '♥ 已收藏' : '♡ 收藏'; }
     const idx = _M.allMedia.findIndex(x=>x.id===id);
     if(idx>=0) _M.allMedia[idx].favorite = m.favorite;
     toast(m.favorite ? '已加入收藏' : '已取消收藏');
   }catch(e){ logError('_vvpToggleFavMenu',e); }
 }
 
-async function closeVideoPlayer(id){
+async function closeVideoPlayer(){
   if(_VV.fs){ _vvFull(false); return; }   // 全螢幕中按返回：先退出全螢幕
   await _vvTeardown();
   _updateMiniBar();
@@ -2004,10 +2012,7 @@ async function closeVideoPlayer(id){
 document.addEventListener('fullscreenchange', () => { if(!document.fullscreenElement && _VV.fs && !window.Capacitor?.isNativePlatform?.()) _vvFull(false); });
 
 // ════════════════════════════════════════════════════════════
-// 迷你播放列（底部常駐）
-// ════════════════════════════════════════════════════════════
-// ════════════════════════════════════════════════════════════
-// 【迷你播放列】
+// 【迷你播放列】（底部常駐）
 // ════════════════════════════════════════════════════════════
 function _showMiniBar(title, type){
   let bar=document.getElementById('media-mini-bar');
@@ -2033,7 +2038,7 @@ function _showMiniBar(title, type){
     <button class="mmb-btn" onclick="_vpToggle()" title="播放/暫停">⏯</button>
     <button class="mmb-btn" onclick="_vpNext()" title="下一首">⏭</button>`
     :''}
-    <button class="mmb-btn" onclick="${type==='audio'?'closeVinylPlayer()':'closeVideoPlayer('+_M.nowId+')'}">✕</button>`;
+    <button class="mmb-btn" onclick="${type==='audio'?'closeVinylPlayer()':'closeVideoPlayer()'}">✕</button>`;
 }
 
 function _updateMiniBar(){

@@ -33,7 +33,7 @@ function _planLabel(offset){
   d.setDate(d.getDate() + offset);
   const wd = _PLAN_WD[d.getDay()];
   const rel = offset === 0 ? '今日' : offset === -1 ? '昨日' : offset === 1 ? '明日' : '';
-  return { full:`${d.getMonth()+1}月${d.getDate()}日`, wd, rel, isToday: offset===0 };
+  return { md:`${d.getMonth()+1}/${d.getDate()}`, wd, rel, isToday: offset===0 };
 }
 
 async function _getPlanEvents(dateKey){
@@ -209,8 +209,7 @@ async function _renderPlanDay(body){
     ...early.map(e => `<span class="plan-ad plan-ad-g" style="--c:${e.color}" onclick="gcalShowEvent('${escJs(e.g.gid)}')">${_minToHHMM(e.start)} ${_planEsc(e.title)}</span>`)
   ];
 
-  const dd = new Date(); dd.setDate(dd.getDate() + _planOffset);
-  body.innerHTML = _planHeadHtml(`${dd.getMonth()+1}/${dd.getDate()}（${lbl.wd}）`, lbl.rel || '回今天', lbl.isToday ? 'today' : (lbl.rel ? '' : 'plan-nav-back'))
+  body.innerHTML = _planHeadHtml(`${lbl.md}（${lbl.wd}）`, lbl.rel || '回今天', lbl.isToday ? 'today' : (lbl.rel ? '' : 'plan-nav-back'))
     + (chips.length ? `<div class="plan-adrow">${chips.join('')}</div>` : '')
     + `<div class="plan-timeline-wrap" id="plan-timeline-wrap">
       <div class="plan-timeline" style="height:${totalH}px" ${editable ? `onclick="planTimelineTap(event,'${key}')"` : ''}>
@@ -513,14 +512,14 @@ async function _planSaveEvent(dateKey, eventId, isNew){
     const wd = [...document.querySelectorAll('#plan-ed-wds .plan-ed-wd.on')].map(b=>+b.dataset.w);
     if(freq === 'weekly' && !wd.length){ toast('每週重複：請選星期幾'); return; }
     const until = document.getElementById('plan-ed-until').value || '';
-    const L = await _planList('planrecur');
+    let L = await _planList('planrecur');
     let r = oldKind === 'recur' ? L.find(x=>x.id===rawId) : null;
+    if(until && until < (r ? r.from : dateKey)){ toast('「重複到」早於開始的那天'); return; }
     if(!r){
-      if(!isNew) await _planRemoveOld(dateKey, eventId);
+      if(!isNew){ await _planRemoveOld(dateKey, eventId); L = await _planList('planrecur'); }
       r = { id:rawId, from:dateKey, skip:[], done:[] };
       L.push(r);
     }
-    if(until && until < r.from){ toast('「重複到」早於開始的那天'); return; }
     Object.assign(r, { title, start, end, color, remind, note, freq, wd: freq === 'weekly' ? wd : [], until });
     r.done = (r.done||[]).filter(k=>k!==dateKey).concat(isDone ? [dateKey] : []);
     await _planSaveList('planrecur', L);
@@ -573,14 +572,13 @@ function _planChoose(title, msg, opts){
   });
 }
 
-// v4.80：不再刪兩週前的計畫（月曆、搜尋看得到以前的；資料很小）。保留函式名稱給舊的呼叫
-async function _cleanOldPlans(){}
+// v4.80：不再自動刪兩週前的計畫（月曆、搜尋看得到以前的；資料很小）
 
 // 每日任務「完成計畫表事件」用：這一天的事件（含重複事件）
 async function _planEventsFor(dateKey){
   const recur = await _planList('planrecur');
   return [...await _getPlanEvents(dateKey),
-    ...recur.filter(r=>_planRecurOn(r, dateKey)).map(r=>({ id:'r_'+r.id, title:r.title, start:r.start, end:r.end, done:(r.done||[]).includes(dateKey) }))];
+    ...recur.filter(r=>_planRecurOn(r, dateKey)).map(r=>({ id:'r_'+r.id, title:r.title, start:r.start, end:r.end, remind:r.remind, done:(r.done||[]).includes(dateKey) }))];
 }
 
 // ── 提醒：App 開著時到點跳通知（瀏覽器有允許的話用系統通知）────────
@@ -593,8 +591,7 @@ async function _planRemindTick(){
     const tm = _planAddDays(tk, 1);
     const check = async (key, dayShift) => {
       for(const e of await _planEventsFor(key)){
-        const src = e.id.startsWith('r_') ? (await _planList('planrecur')).find(x=>'r_'+x.id===e.id) : (await _getPlanEvents(key)).find(x=>x.id===e.id);
-        const rm = src && src.remind != null ? src.remind : -1;
+        const rm = e.remind != null ? e.remind : -1;
         if(rm < 0 || e.done) continue;
         const at = e.start + dayShift*1440 - rm;   // 相對今天 0 點的分鐘
         if(nm < at || nm > at + 10) continue;

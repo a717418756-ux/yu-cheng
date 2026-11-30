@@ -1279,10 +1279,6 @@ mark.lv-hit.cur{ background:#d4a438; color:#121212; }
 
 /* ════ 【計畫表（行事曆）】時間軸日檢視 ════════════════════ */
 /* 日期導航（純滑動切換，日期可點回今天）*/
-.plan-nav{
-  display:flex; align-items:center; justify-content:center;
-  margin-bottom:12px;
-}
 .plan-nav-center{
   display:flex; align-items:center; gap:8px;
   cursor:pointer; padding:4px 12px; border-radius:10px;
@@ -1484,13 +1480,13 @@ mark.lv-hit.cur{ background:#d4a438; color:#121212; }
   padding:6px; margin-bottom:6px;
 }
 .planner-tab{
-  padding:8px 16px; border-radius:9px; font-size:13px; font-weight:700;
+  padding:8px 12px; border-radius:9px; font-size:13px; font-weight:700;
   background:transparent; border:none; color:var(--t2); cursor:pointer;
   -webkit-tap-highlight-color:transparent; transition:all .15s;
 }
 .planner-tab.active{ background:rgba(110,168,254,0.15); color:#6ea8fe; }
 .planner-edit{
-  margin-left:auto; width:30px; height:30px; padding:0; border-radius:8px;
+  width:30px; height:30px; padding:0; border-radius:8px;
   display:flex; align-items:center; justify-content:center;
   background:rgba(255,255,255,0.05); border:none; color:var(--acc); cursor:pointer;
   -webkit-tap-highlight-color:transparent;
@@ -2138,9 +2134,7 @@ html[data-layout="desktop"] #fab-wrap{
 
 
 /* ── v4.80 學習規劃：日／週／月、Google 日曆、記帳、搜尋 ───────────── */
-.planner-tab{ padding:8px 12px; }
 .planner-sp{ flex:1; }
-.planner-tabs .planner-edit{ margin-left:0; }
 .plan-head{ display:flex; align-items:center; gap:4px; margin-bottom:10px; }
 .plan-head .plan-nav-center{ flex:1; justify-content:center; padding:4px 6px; min-width:0; }
 .plan-head .plan-nav-date{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
