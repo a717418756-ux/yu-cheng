@@ -2082,8 +2082,8 @@ function openAddMedia(){
         <input type="file" id="am-thumb-inp" accept="image/*" style="display:none"
           onchange="previewMediaThumb(this)">
         <div style="flex:1;display:flex;flex-direction:column;gap:8px">
-          <input autocomplete="off" autocorrect="off" spellcheck="false" id="am-title" placeholder="標題 *" class="finput">
-          <input autocomplete="off" autocorrect="off" spellcheck="false" id="am-category" placeholder="分類（如：法律課程）" class="finput">
+          <input id="am-title" placeholder="標題 *" class="finput">
+          <input id="am-category" placeholder="分類（如：法律課程）" class="finput">
         </div>
       </div>
 
@@ -2397,9 +2397,9 @@ async function editMediaInfo(id){
       <div class="yt-sheet-hd"><div class="yt-sheet-title">編輯</div>
         <button class="yt-x" onclick="document.getElementById('media-edit-ov').remove()" aria-label="關閉">✕</button></div>
       <label class="yt-lb">名稱</label>
-      <input autocomplete="off" autocorrect="off" spellcheck="false" id="mde-title" class="finput" value="${esc(m.title || '')}">
+      <input id="mde-title" class="finput" value="${esc(m.title || '')}">
       <label class="yt-lb">分類（同分類會依序連續播放，可當播放清單）</label>
-      <input autocomplete="off" autocorrect="off" spellcheck="false" id="mde-cat" class="finput" list="mde-cats" value="${esc(m.category || '')}" placeholder="例：英文聽力、讀書音樂">
+      <input id="mde-cat" class="finput" list="mde-cats" value="${esc(m.category || '')}" placeholder="例：英文聽力、讀書音樂">
       <datalist id="mde-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
       <div class="yt-edit-btns"><button class="yt-btn pri" onclick="_saveMediaInfo(${id})">儲存</button></div>
     </div>`;
