@@ -126,6 +126,7 @@ async function renderLedger(){
       <div><small>結餘</small><b>${_ldMoney(inc - out)}</b></div>
     </div>
     ${bud}
+    <div id="ln-bar"></div>
     <div class="ld-tools">
       <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
       <button onclick="ledgerStats()">📊 統計</button>
@@ -134,8 +135,10 @@ async function renderLedger(){
       <button onclick="ledgerAccounts()">💳 帳戶</button>
       <button onclick="ledgerCats()">🏷️ 分類</button>
       <button onclick="ledgerExport()">⬇ 匯出</button>
+      ${typeof _lnPlug === 'function' && _lnPlug() ? '<button onclick="ledgerNotif()">🔔 通知記帳</button>' : ''}
     </div>
     <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;
+  if(typeof lnRefresh === 'function'){ _lnBar(); lnRefresh(); }   // App：讀狀態列的消費通知
   const w = document.getElementById('ld-list');
   if(w && !w._sw){
     w._sw = true; let x0 = null, y0 = null;
@@ -150,7 +153,7 @@ function _ldRow(cfg, t){
   const acc = tr ? _ldAcc(cfg, t.acc).name + ' → ' + _ldAcc(cfg, t.acc2).name : _ldAcc(cfg, t.acc).name;
   return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
     <span class="ld-ic">${c.icon}</span>
-    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
+    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
     <span class="ld-amt ${t.type}">${t.type === 'out' ? '−' : t.type === 'in' ? '+' : ''}${_ldMoney(t.amount)}</span></div>`;
 }
 function ledgerMonth(n){ _LD.month = n ? _ldShift(_LD.month || _ldMk(), n) : _ldMk(); renderLedger(); }
