@@ -130,6 +130,7 @@ async function renderLedger(){
     <div class="ld-tools">
       <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
       ${typeof _lnPlug === 'function' && _lnPlug() ? '<button onclick="ledgerNotif()">🔔 通知記帳</button>' : ''}
+      <button onclick="ledgerSplit()">✈️ 分帳</button>
       <button onclick="ledgerStats()">📊 統計</button>
       <button onclick="ledgerBudget()">🎯 預算</button>
       <button onclick="ledgerRecur()">🔁 固定收支</button>
@@ -153,7 +154,7 @@ function _ldRow(cfg, t){
   const acc = tr ? _ldAcc(cfg, t.acc).name + ' → ' + _ldAcc(cfg, t.acc2).name : _ldAcc(cfg, t.acc).name;
   return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
     <span class="ld-ic">${c.icon}</span>
-    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
+    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}${t.sp ? ' <small>✈️</small>' : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
     <span class="ld-amt ${t.type}">${t.type === 'out' ? '−' : t.type === 'in' ? '+' : ''}${_ldMoney(t.amount)}</span></div>`;
 }
 function ledgerMonth(n){ _LD.month = n ? _ldShift(_LD.month || _ldMk(), n) : _ldMk(); renderLedger(); }

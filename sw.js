@@ -7,7 +7,7 @@
      - 從此部署後不需手動清快取
    ══════════════════════════════════════════════════════════════ */
 
-const APP_VERSION = '4.81.0';
+const APP_VERSION = '4.82.0';
 const CACHE_NAME  = `yc-cache-${APP_VERSION}`;
 const PAGES_CACHE = 'yc-pages-v1';   // SOP 原檔頁面圖：不跟版本走，更新 App 不清
 
@@ -61,6 +61,7 @@ const CORE_ASSETS = [
   './js/gcal.js',
   './js/ledger.js',
   './js/ledgernotif.js',
+  './js/ledgersplit.js',
   './js/plansearch.js',
   './js/stats.js',
   './js/coach.js',
