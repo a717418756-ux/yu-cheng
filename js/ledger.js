@@ -129,13 +129,13 @@ async function renderLedger(){
     <div id="ln-bar"></div>
     <div class="ld-tools">
       <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
+      ${typeof _lnPlug === 'function' && _lnPlug() ? '<button onclick="ledgerNotif()">🔔 通知記帳</button>' : ''}
       <button onclick="ledgerStats()">📊 統計</button>
       <button onclick="ledgerBudget()">🎯 預算</button>
       <button onclick="ledgerRecur()">🔁 固定收支</button>
       <button onclick="ledgerAccounts()">💳 帳戶</button>
       <button onclick="ledgerCats()">🏷️ 分類</button>
       <button onclick="ledgerExport()">⬇ 匯出</button>
-      ${typeof _lnPlug === 'function' && _lnPlug() ? '<button onclick="ledgerNotif()">🔔 通知記帳</button>' : ''}
     </div>
     <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;
   if(typeof lnRefresh === 'function'){ _lnBar(); lnRefresh(); }   // App：讀狀態列的消費通知

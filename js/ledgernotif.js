@@ -11,7 +11,7 @@
 // 通知原文只存在手機（原生端佇列，確認或略過就刪）；雲端備份只有記好的帳和學到的「商家 → 分類」
 // settings: ledger_learn = { m:{商家:{type,cat}}, pa:{pkg:帳戶}, ctx:{pkg:'消費'}, ok:{pkg:連續猜對次數}, auto:{pkg:true}, hint:{pkg:1} }
 // ════════════════════════════════════════════════════════════
-const _LN = { items:[], edit:{}, granted:false, pkgs:[], p:null, again:false, inited:false };
+const _LN = { items:[], edit:{}, granted:false, pkgs:[], st:false, p:null, again:false, inited:false };
 
 function _lnPlug(){ const C = window.Capacitor; return (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.YcLedger) || null; }
 async function _lnLearn(){ const v = await getSetting('ledger_learn', null); return Object.assign({ m:{}, pa:{}, ctx:{}, ok:{}, auto:{}, hint:{} }, v || {}); }
@@ -166,7 +166,7 @@ async function _lnRefreshNow(){
     document.addEventListener('visibilitychange', () => { if(!document.hidden) lnRefresh(); });
   }
   const st = await P.status();
-  _LN.granted = !!st.granted; _LN.pkgs = st.pkgs || [];
+  _LN.granted = !!st.granted; _LN.pkgs = st.pkgs || []; _LN.st = true;
   const raw = (await P.pull()).items || [];
   const cfg = await _ldCfg(), learn = await _lnLearn();
   // 已經記過的（上次確認後刪除沒成功）：直接刪
@@ -186,6 +186,7 @@ async function _lnRefreshNow(){
   Object.keys(_LN.edit).forEach(id => { if(!_LN.items.some(x => x.id === id)) delete _LN.edit[id]; });
   _lnBar();
   if(document.getElementById('ln-ov')) _lnRenderReview();
+  if(document.getElementById('ln-st')) lnSettings();   // 從系統設定開完權限回來：設定畫面跟著更新
   if(auto.length && document.getElementById('ledger-body')?.offsetParent) renderLedger();
 }
 function _lnItem(x, cfg, learn){
@@ -209,11 +210,21 @@ async function _lnMarkDup(items){
 function _lnBar(){
   const el = document.getElementById('ln-bar'); if(!el) return;
   const n = _LN.items.filter(x => !x.p.weak && !x.p.skip).length, w = _LN.items.length - n;
+  if(!_LN.st){ el.innerHTML = ''; return; }
   if(_LN.pkgs.length && !_LN.granted){
     el.innerHTML = `<button class="ln-bar warn" onclick="lnSettings()">🔔 通知存取權被關掉了，點這裡重新開<span>›</span></button>`; return;
   }
+  // 還沒設定好：提示怎麼開（可以按 ✕ 不再顯示；之後從工具列「🔔 通知記帳」開）
+  if(!_LN.pkgs.length){
+    let hide = false; try{ hide = localStorage.getItem('yc_ln_hide') === '1'; }catch(e){}
+    el.innerHTML = hide ? '' : `<div class="ln-bar ln-setup"><span onclick="lnSettings()">🔔 ${_LN.granted ? '通知存取權已開，再勾選要讀哪些 App（銀行、LINE Pay…）' : '開啟通知記帳：刷卡、行動支付的通知自動變成待確認的帳'}</span>
+      <button onclick="lnSettings()">${_LN.granted ? '選 App' : '開啟'}</button><i onclick="_lnHideSetup()" aria-label="不再顯示">✕</i></div>`;
+    return;
+  }
   el.innerHTML = n || w ? `<button class="ln-bar" onclick="lnReview()">🔔 ${n ? n + ' 筆消費通知待確認' : ''}${n && w ? '・' : ''}${w ? w + ' 則可能不是消費' : ''}<span>›</span></button>` : '';
 }
+
+function _lnHideSetup(){ try{ localStorage.setItem('yc_ln_hide', '1'); }catch(e){} _lnBar(); toast('之後可以從記帳工具列的「🔔 通知記帳」開'); }
 
 // ── 待確認畫面 ──────────────────────────────────────────────
 function lnReview(){
