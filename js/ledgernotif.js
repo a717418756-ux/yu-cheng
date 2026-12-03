@@ -192,7 +192,7 @@ async function _lnRefreshNow(){
 function _lnItem(x, cfg, learn){
   const p = _lnParse(x, learn), d = new Date(x.time || Date.now());
   const g = _lnGuessCat(cfg, learn, p.type, p.merchant, p.s + ' ' + (x.app || ''));
-  return { id:x.id, pkg:x.pkg, app:x.app || x.pkg, title:x.title || '', text:x.text || '', time:x.time, date:ymd(d),
+  return { id:x.id, k:x.k || '', pkg:x.pkg, app:x.app || x.pkg, title:x.title || '', text:x.text || '', time:x.time, date:ymd(d),
     hm:String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'), p, cat:g.cat, catSrc:g.src, acc:_lnGuessAcc(cfg, learn, x.pkg, p.s + ' ' + (x.app || '')), dup:'' };
 }
 function _lnDefaults(it){ return { amount:it.p.amount, pick:it.p.best, type:it.p.type, merchant:it.p.merchant, cat:it.cat, acc:it.acc }; }
@@ -203,6 +203,8 @@ async function _lnMarkDup(items){
     const mk = it.date.slice(0, 7);
     if(!months[mk]) months[mk] = await _ldMonth(mk);
     if(months[mk].some(t => t.date === it.date && t.type === it.p.type && Math.abs(t.amount - it.p.amount) < 0.005)){ it.dup = '這天已經有一筆同金額的帳'; continue; }
+    // 同一則通知內容更新過（例如「處理中」→「完成」），金額一樣：算同一筆
+    if(it.k && items.some(o => o !== it && o.pkg === it.pkg && o.k === it.k && o.time <= it.time && o.p.amount === it.p.amount && items.indexOf(o) < items.indexOf(it))){ it.dup = '同一則通知更新過，可能是同一筆'; continue; }
     const prev = items.find(o => o !== it && o.time <= it.time && o.time >= it.time - 15 * 60000 && o.p.amount === it.p.amount && o.pkg !== it.pkg && !o.dup);
     if(prev) it.dup = '跟「' + prev.app + '」' + Math.max(1, Math.round((it.time - prev.time) / 60000)) + ' 分鐘內同金額，可能是同一筆';
   }
