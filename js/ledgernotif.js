@@ -364,14 +364,16 @@ async function lnSettings(){
     <div class="ld-lbl">要讀哪些 App 的通知</div>
     ${sug.length ? sug.map(row).join('') : `<div class="plan-wk-none">${_LN.granted ? '還沒收到像消費的通知。刷一次卡或用一次行動支付，那個 App 就會出現在這裡' : '開啟權限後，收到消費通知的 App 會出現在這裡'}</div>`}
     ${rest.length ? `<details class="ln-weak"><summary>其他最近發過通知的 App（${rest.length}）</summary>${rest.map(row).join('')}</details>` : ''}
-    <div class="gc-dim">只讀你勾選的 App，而且只留有金額的通知；通知原文只存在這支手機，確認或略過就刪掉，不會上傳。
+    <div class="gc-dim">勾選時，狀態列上還在的這個 App 的通知會一起收進來；已經滑掉的通知 Android 不讓 App 再讀。<br>只讀你勾選的 App，而且只留有金額的通知；通知原文只存在這支手機，確認或略過就刪掉，不會上傳。
       其他 App（例如聊天）只記 App 名稱，不存內容。<br>自動記帳：只有金額、分類都很確定、不像重複的才會直接記，其餘照樣放待確認。</div>`);
 }
 async function _lnToggleApp(pkg, on){
   const P = _lnPlug(); if(!P) return;
   const s = new Set(_LN.pkgs); on ? s.add(pkg) : s.delete(pkg);
   _LN.pkgs = [...s]; await P.setApps({ pkgs:_LN.pkgs });
-  lnSettings(); _lnBar();
+  // 剛勾選：狀態列上這個 App 現在還在的通知也收進來（已經滑掉的通知 Android 不讓 App 再讀）
+  if(on){ try{ const r = await P.rescan(); if(r && r.added) toast('狀態列上找到 ' + r.added + ' 則這個 App 的通知，已放進待確認'); }catch(e){} }
+  lnSettings(); _lnBar(); lnRefresh();
 }
 async function _lnToggleAuto(pkg){
   const learn = await _lnLearn();
