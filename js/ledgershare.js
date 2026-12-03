@@ -102,7 +102,9 @@ async function _shSync(tid, quiet){
       if(r.gone){ sh.gone = 1; await _spSave(); if(!quiet) toast('雲端上的分享已經不在了，這個群組改回只存在你手機'); }
       else { sh.err = r.error; if(!quiet) toast(r.error, 3500); }
     } else {
+      const before = JSON.stringify([t.exps, t.members]);
       _shApply(t, r, put.map(e => e.id), del);
+      const changed = before !== JSON.stringify([t.exps, t.members]);
       if(body.trip){ delete sh.meta; sh.rmMem = []; sh.catsSent = 1; }
       if(cfgSent && sh.cfg === cfgSent) delete sh.cfg;
       // 朋友的新動態
@@ -113,6 +115,7 @@ async function _shSync(tid, quiet){
       }
       sh.seen = Math.max(sh.seen || 0, ...(r.log || []).map(x => x.at));
       await _spSave(); ok = true;
+      if(changed && typeof _spAuto === 'function') _spAuto(tid);   // 朋友記的 → 我的記帳
       if(!quiet) toast('✓ 已同步');
     }
   }catch(e){ sh.err = e.message; if(!quiet) toast('同步失敗：' + e.message, 3500); }

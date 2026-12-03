@@ -142,6 +142,7 @@ async function renderLedger(){
     </div>
     <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;
   if(typeof _evBar === 'function') _evBar(cfg, list);              // 進行中的活動、本月活動
+  if(typeof _spBg === 'function') _spBg();                          // 共享中的分帳：拿朋友新記的，自動記進記帳
   if(typeof lnRefresh === 'function'){ _lnBar(); lnRefresh(); }   // App：讀狀態列的消費通知
   const w = document.getElementById('ld-list');
   if(w && !w._sw){
@@ -188,6 +189,7 @@ async function _ldEditor(t, preset){
   // 上次用的帳戶
   if(isNew){ try{ const la = localStorage.getItem('yc_ld_lastacc'); if(la && cfg.accs.some(a => a.id === la && !a.hidden)) def.acc = la; }catch(e){} }
   const ov = _ldSheet('ld-ed', isNew ? '記一筆' : '編輯', `
+    ${!isNew && t.sp ? '<div id="ld-spnote"></div>' : ''}
     <div class="ld-seg" id="ld-type">${[['out','支出'],['in','收入'],['tr','轉帳']].map(([v,n]) => `<button class="${def.type===v?'on':''}" data-v="${v}" onclick="_ldType('${v}')">${n}</button>`).join('')}</div>
     <div class="ld-amtbox"><span id="ld-sign">${def.type==='in'?'+':def.type==='out'?'−':'⇄'}</span>
       <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.amount}" autocomplete="off" oninput="_ldAmtHint()">
@@ -203,6 +205,7 @@ async function _ldEditor(t, preset){
     <div id="ld-evbox"></div>
     <label class="ld-lbl">備註</label>
     <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80">
+    ${isNew ? '<div id="ld-spbtn"></div>' : ''}
     <div class="plan-ed-actions">
       ${!isNew ? `<button class="plan-ed-del" onclick="_ldDelete('${t.date}','${t.id}')">刪除</button>` : `<button class="plan-ed-del ld-again" onclick="_ldSave(true)">存了再記</button>`}
       <button class="plan-ed-save" onclick="_ldSave(false)">儲存</button>
@@ -210,6 +213,8 @@ async function _ldEditor(t, preset){
   ov._t = t; ov._type = def.type; ov._cat = def.cat; ov._ev = ev0; ov._evTouched = !!(preset && preset.ev);
   _ldRenderCats();
   if(typeof _evEdBox === 'function') _evEdBox();
+  if(isNew && typeof _spLdBtn === 'function') _spLdBtn();                 // ✈️ 這筆要跟朋友分
+  if(!isNew && t.sp && typeof _spLdNote === 'function') _spLdNote(t.sp).then(h => { const b = document.getElementById('ld-spnote'); if(b) b.innerHTML = h; });
   if(isNew) setTimeout(() => document.getElementById('ld-amt')?.focus(), 80);
 }
 // 數字鍵盤沒有 + × ÷：在游標位置插入運算符號；「=」直接算出結果
@@ -245,6 +250,7 @@ function _ldType(v){
   document.getElementById('ld-acc-l').textContent = v === 'tr' ? '從' : '帳戶';
   ov._cat = ''; _ldRenderCats();
   if(typeof _evEdBox === 'function') _evEdBox();
+  if(typeof _spLdBtn === 'function') _spLdBtn();
 }
 async function _ldSave(again){
   const ov = document.getElementById('ld-ed'); if(!ov) return;

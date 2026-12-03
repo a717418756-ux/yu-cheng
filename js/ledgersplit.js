@@ -10,7 +10,7 @@
 //         還款 { id, kind:'pay', date, title, amount, cur(=base), from, to, at }
 //   算錢一律換成結算幣別的「最小單位」整數（台幣、日圓 1 元，美元 0.01）再分，零頭用最大餘數法分，
 //   所以每個人分到的加起來剛好等於總額，結餘加總永遠是 0
-// 記進記帳的那幾筆：ledger_YYYY-MM 裡的 tx 帶 sp:'群組id:帳目id'
+// 記進記帳的那幾筆：ledger_YYYY-MM 裡的 tx 帶 sp:'群組id:帳目id'（v4.85 起可自動更新、帳戶也對得上，見檔案最後）
 // ════════════════════════════════════════════════════════════
 const _SP_CUR = [['TWD','台幣','',0],['JPY','日圓','¥',0],['KRW','韓元','₩',0],['USD','美元','US$',2],['EUR','歐元','€',2],['HKD','港幣','HK$',2],
   ['CNY','人民幣','CN¥',2],['MOP','澳門幣','MOP$',2],['THB','泰銖','฿',2],['VND','越南盾','₫',0],['SGD','新加坡幣','S$',2],['MYR','馬幣','RM',2],
@@ -139,6 +139,7 @@ async function spTrip(tid, tab){
     const L = t.exps.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
     const days = {}; L.forEach(e => (days[e.date] = days[e.date] || []).push(e));
     inner = `${!t.share && typeof spShare === 'function' ? `<div class="spl-shbar invite" onclick="spShare('${t.id}')"><span>🔗 邀請朋友一起記<small>給一個連結，朋友不用裝 App 就能記帳、看結算</small></span><b>›</b></div>` : ''}
+      ${!t.auto && t.exps.some(e => e.kind === 'exp') ? `<div class="spl-shbar invite ld" onclick="_spToLedger('${t.id}')"><span>📒 我分攤的自動記進記帳<small>不用記兩次：這裡記的、朋友記的，我那一份自動變成記帳裡的支出</small></span><b>›</b></div>` : ''}
       <div class="spl-acts"><button class="plan-ed-save" onclick="spExp('${t.id}')">＋ 新增支出</button><button class="plan-ed-del spl-sec" onclick="spPay('${t.id}')">🤝 記還款</button></div>
       ${Object.keys(days).sort().reverse().map(d => {
         const dt = _planDate(d), sum = days[d].filter(e => e.kind === 'exp').reduce((s, e) => s + _spExpU(t, e).tot, 0);
@@ -155,10 +156,11 @@ async function spTrip(tid, tab){
       ${tr.length ? tr.map(x => `<div class="ld-row spl-tr"><span class="ld-ic">💸</span>
           <span class="ld-tx"><b>${esc(_spN(t, x.from))} → ${esc(_spN(t, x.to))}</b>${x.from === t.me ? '<small>你要付</small>' : x.to === t.me ? '<small>你要收</small>' : ''}</span>
           <span class="ld-amt">${_spFmtU(x.u, B)}</span>
+          ${x.from !== t.me ? `<button class="spl-done spl-remind" onclick="_spRemind('${t.id}','${x.from}','${x.to}',${x.u})">提醒</button>` : ''}
           <button class="spl-done" onclick="spPay('${t.id}','${x.from}','${x.to}',${x.u})">還了</button></div>`).join('')
         + `<div class="plan-ed-actions"><button class="plan-ed-del spl-sec" onclick="_spPayAll('${t.id}')">全部記為已還</button><button class="plan-ed-save" onclick="_spShare('${t.id}')">📋 分享結算</button></div>`
       : `<div class="plan-wk-none">${c.n ? '✓ 已經結清，沒有人欠錢' : '還沒有帳目'}</div>`}
-      <div class="gc-dim">「還了」會記一筆還款，結餘跟著變。分享結算會整理成一段文字，可以直接貼到 LINE 群組。</div>`;
+      <div class="gc-dim">「還了」會記一筆還款，結餘跟著變。「提醒」會整理一段只給那個人看的訊息（要付誰、多少${t.share && !t.share.gone ? '、明細連結' : ''}，有填收款方式也會附上），可以直接傳 LINE。分享結算是給整個群組的版本。</div>`;
   } else if(_SP.tab === 'stats'){
     const rows = Object.entries(c.cat).sort((a, b) => b[1] - a[1]);
     const mx = Math.max(1, ...t.members.map(m => Math.max(c.paid[m.id] || 0, c.owed[m.id] || 0)));
@@ -183,15 +185,20 @@ async function spTrip(tid, tab){
       ${t.exps.length ? '<div class="gc-dim">已經有帳目，結算幣別不能改。</div>' : ''}
       ${Object.keys(t.rates).length ? `<div class="gc-h">常用匯率（新增支出時自動帶入，改這裡不會動到已記的帳）</div>
         ${Object.entries(t.rates).map(([k, v]) => `<div class="spl-rate">1 ${k} = <input data-r="${k}" inputmode="decimal" value="${v}"> ${B}</div>`).join('')}` : ''}
+      <label class="ld-lbl">我的收款方式（提醒、分享結算時附上，所有群組共用）</label>
+      <input class="plan-ed-input" id="sp-s-payinfo" value="${esc(await getSetting('split_payinfo', ''))}" maxlength="80" placeholder="例如：國泰 013 帳號…、LINE Pay、街口">
       <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_spSetSave('${t.id}')">儲存設定</button></div>
+      <div class="gc-h">跟我的記帳連動</div>
+      <div class="spl-ldst${t.auto ? ' on' : ''}" onclick="_spToLedger('${t.id}')">
+        <span>${t.auto ? '📒 自動記進記帳中' : t.synced ? '📒 記過一次（沒有自動更新）' : '📒 還沒記進記帳'}
+          <small>${t.auto ? `新增、修改、刪除、朋友記的，都會自動更新到記帳${t.flow ? '；帳戶餘額也對得上（🤝 分帳往來）' : ''}` : '我分攤的部分可以記成我的支出，之後自動更新、不會重複'}</small></span><b>›</b></div>
+      ${t.synced ? `<div class="gc-dim">上次更新記帳：${new Date(t.synced).toLocaleString('zh-TW')}</div>` : ''}
       <div class="gc-h">其他</div>
       <div class="spl-acts col">
         ${typeof spShare === 'function' ? `<button class="plan-ed-del spl-sec" onclick="spShare('${t.id}')">🔗 一起記（分享連結給朋友）${t.share && !t.share.gone ? '・共享中' : ''}</button>` : ''}
-        <button class="plan-ed-del spl-sec" onclick="_spToLedger('${t.id}')">📒 把我分攤的記進我的記帳${t.synced ? '（更新）' : ''}</button>
         <button class="plan-ed-del spl-sec" onclick="_spCsv('${t.id}')">⬇ 匯出 CSV</button>
         <button class="plan-ed-del spl-danger" onclick="_spDelTrip('${t.id}')">刪除這個分帳群組</button>
-      </div>
-      ${t.synced ? `<div class="gc-dim">上次記進記帳：${new Date(t.synced).toLocaleString('zh-TW')}。之後帳目有改，再按一次就會更新（不會重複記）。</div>` : ''}`;
+      </div>`;
   }
   const title = `<button class="spl-back" onclick="ledgerSplit()" aria-label="全部分帳">‹</button>${esc(t.name)}`;
   const html = `
@@ -232,13 +239,15 @@ function _spRow(t, cfg, e){
 }
 
 // ── 新增／編輯支出 ─────────────────────────────────────────
-async function spExp(tid, eid){
+// pre：從記帳「這筆要跟朋友分」帶過來的 { amount, title, cat, date, acc }（記帳是台幣）
+async function spExp(tid, eid, pre){
   const t = _spT(tid); if(!t) return;
   const old = eid ? t.exps.find(x => x.id === eid) : null;
-  const cur = old ? old.cur : (t.lastCur || t.base);
+  const cur = old ? old.cur : pre ? 'TWD' : (t.lastCur || t.base);
   const e = old ? JSON.parse(JSON.stringify(old))
-    : { kind:'exp', date:today(), title:'', amount:'', cur, rate:cur === t.base ? 1 : (t.rates[cur] || ''), cat:'', payer:t.me, payers:null, mode:'eq',
+    : { kind:'exp', date:today(), title:'', amount:'', cur, rate:cur === t.base ? 1 : (t.rates[cur] || (cur === 'TWD' && t.twd ? +(1 / t.twd).toPrecision(5) : '')), cat:'', payer:t.me, payers:null, mode:'eq',
         parts:Object.fromEntries(t.members.map(m => [m.id, 1])) };
+  if(pre && !old){ e.amount = pre.amount; e.title = pre.title || ''; if(pre.cat) e.cat = pre.cat; if(pre.date) e.date = pre.date; }
   const curs = [t.base, ...Object.keys(t.rates).filter(k => k !== t.base), ..._SP_CUR.map(x => x[0]).filter(k => k !== t.base && !(k in t.rates))];
   if(!curs.includes(e.cur)) curs.push(e.cur);
   const ov = _ldSheet('sp-ed', old ? '編輯支出' : '新增支出', `
@@ -260,9 +269,14 @@ async function spExp(tid, eid){
       ${old ? `<button class="plan-ed-del" onclick="_spExpDel('${t.id}','${old.id}')">刪除</button>` : ''}
       <button class="plan-ed-save" onclick="_spExpSave()">儲存</button>
     </div>`);
-  ov._e = e; ov._tid = tid; ov._old = old; ov._catPicked = !!old;
+  ov._e = e; ov._tid = tid; ov._old = old; ov._catPicked = !!old || !!(pre && pre.cat); ov._pre = pre || null;
+  // 記帳連動「帳戶也對得上」：我先付的錢從哪個帳戶扣
+  if(t.auto && t.flow){
+    const cfg = await _ldCfg(), a0 = (t.payAcc || {})[old ? old.id : ''] || (pre && pre.acc) || t.acc;
+    ov._accs = cfg.accs.filter(a => (!a.hidden || a.id === a0) && a.id !== _SP_ACC); ov._acc = a0;
+  }
   _spRenderRate(); await _spRenderCats(); _spRenderPay(); _spRenderSplit(); _spEdPrev();
-  if(!old) setTimeout(() => document.getElementById('sp-ti')?.focus(), 80);
+  if(!old) setTimeout(() => document.getElementById(pre ? 'sp-amt' : 'sp-ti')?.focus(), 80);
 }
 const _spOv = () => document.getElementById('sp-ed');
 // 把畫面上的值讀回草稿
@@ -343,7 +357,8 @@ function _spRenderPay(){
   document.getElementById('sp-paybox').innerHTML = `<div class="spl-chips">${t.members.map(m => `<button class="${!e.payers && e.payer === m.id ? 'on' : ''}" onclick="_spPayer('${m.id}')">${esc(m.name)}</button>`).join('')}
       <button class="${e.payers ? 'on' : ''}" onclick="_spPayer('*')">好幾個人付</button></div>
     ${e.payers ? t.members.map(m => `<div class="spl-mr"><span>${esc(m.name)}</span><input data-p="${m.id}" inputmode="decimal" placeholder="0" value="${e.payers[m.id] || ''}" oninput="_spEdPrev()"><small>${e.cur}</small></div>`).join('')
-      + '<div class="ld-hint" id="sp-payh"></div>' : ''}`;
+      + '<div class="ld-hint" id="sp-payh"></div>' : ''}
+    ${ov._accs && (e.payers || e.payer === t.me) ? `<div class="ld-row2 spl-payacc"><label><span>我付的錢從哪個帳戶扣（記帳用）</span><select onchange="_spOv()._acc=this.value">${ov._accs.map(a => `<option value="${a.id}"${a.id === ov._acc ? ' selected' : ''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label></div>` : ''}`;
 }
 function _spPayer(id){
   const e = _spEdRead(); if(!e) return;
@@ -419,18 +434,25 @@ async function _spExpSave(){
   const i = t.exps.findIndex(x => x.id === out.id);
   if(i >= 0){ if(ov._old && ov._old.by) out.by = ov._old.by; t.exps[i] = out; } else t.exps.push(out);
   if(typeof _shMark === 'function') _shMark(t, out.id);
+  if(ov._acc){ t.payAcc = t.payAcc || {}; t.payAcc[out.id] = ov._acc; }
   await _spSave();
   if(typeof _shSoon === 'function') _shSoon(t.id);
+  const fromLd = ov._pre && i < 0;
   ov.remove();
   toast((i >= 0 ? '已更新 ' : '已記下 ') + _spFmtA(out.amount, out.cur));
   spTrip(t.id, 'list');
+  _spAuto(t.id);
+  // 從記帳轉過來、這個群組還沒連動記帳：問要不要連動（不然記帳裡就沒有這筆）
+  if(fromLd && !t.auto) setTimeout(() => { _spToLedger(t.id); toast('記帳裡要有這筆：設定「自動記進記帳」', 3500); }, 250);
 }
 async function _spExpDel(tid, eid){
   if(!await askConfirm('刪除這筆？', '刪掉後結餘會重算。', '刪除', '取消', 'danger')) return;
   const t = _spT(tid); t.exps = t.exps.filter(x => x.id !== eid); t.at = Date.now();
   if(typeof _shMark === 'function') _shMark(t, eid, true);
+  if(t.payAcc) delete t.payAcc[eid];
   await _spSave(); _spOv()?.remove(); spTrip(tid);
   if(typeof _shSoon === 'function') _shSoon(tid);
+  _spAuto(tid);
 }
 
 // ── 還款 ───────────────────────────────────────────────────
@@ -467,6 +489,7 @@ async function _spPaySave(){
   if(typeof _shSoon === 'function') _shSoon(t.id);
   toast(`已記下：${_spN(t, from)} 還給 ${_spN(t, to)} ${_spFmtA(o.amount, t.base)}`);
   spTrip(t.id);
+  _spAuto(t.id);
 }
 async function _spPayAll(tid){
   const t = _spT(tid), tr = _spSettle(t, _spCalc(t).bal); if(!tr.length) return;
@@ -476,20 +499,37 @@ async function _spPayAll(tid){
     t.exps.push(p); if(typeof _shMark === 'function') _shMark(t, p.id); });
   t.at = now; await _spSave(); toast('✓ 已結清'); spTrip(tid);
   if(typeof _shSoon === 'function') _shSoon(tid);
+  _spAuto(tid);
 }
 
 // ── 分享結算、匯出 ───────────────────────────────────────────
-function _spText(t){
-  const c = _spCalc(t), B = t.base, tr = _spSettle(t, c.bal);
+// 共享中（朋友還能看）就附上明細連結
+async function _spGuestLink(t){
+  const sh = t.share; if(!sh || sh.gone || typeof _shStatus !== 'function' || _shStatus(sh) === 'off') return '';
+  try{ const c = await _shConf(); return c.url ? _shLink(c.url, sh.tok) : ''; }catch(e){ return ''; }
+}
+async function _spText(t){
+  const c = _spCalc(t), B = t.base, tr = _spSettle(t, c.bal), pay = await getSetting('split_payinfo', ''), link = await _spGuestLink(t);
+  const meN = _spN(t, t.me);
   return [`✈️ ${t.name} 分帳`, `總花費 ${_spFmtU(c.spend, B)}（${c.n} 筆，${t.members.length} 人）`, '',
     '每個人：', ...t.members.map(m => `・${m.name}　付了 ${_spFmtU(c.paid[m.id] || 0, B)}，花了 ${_spFmtU(c.owed[m.id] || 0, B)}`), '',
-    tr.length ? '怎麼還：' : '✓ 已經結清', ...tr.map(x => `・${_spN(t, x.from)} → ${_spN(t, x.to)}　${_spFmtU(x.u, B)}`)].join('\n');
+    tr.length ? '怎麼還：' : '✓ 已經結清', ...tr.map(x => `・${_spN(t, x.from)} → ${_spN(t, x.to)}　${_spFmtU(x.u, B)}`),
+    ...(pay && tr.some(x => x.to === t.me) ? ['', `付給${meN}：${pay}`] : []),
+    ...(link ? ['', '明細（也可以自己記）：' + link] : [])].join('\n');
 }
-async function _spShare(tid){
-  const txt = _spText(_spT(tid));
+async function _spSendText(txt, done){
   try{ if(navigator.share){ await navigator.share({ text:txt }); return; } }catch(e){ if(e && e.name === 'AbortError') return; }
-  try{ await navigator.clipboard.writeText(txt); toast('結算已複製，可以貼到 LINE'); }
-  catch(e){ askInput('結算文字', '自己複製下面的文字', txt, { multiline:true }); }
+  try{ await navigator.clipboard.writeText(txt); toast(done || '已複製，可以貼到 LINE'); }
+  catch(e){ askInput('要傳的文字', '自己複製下面的文字', txt, { multiline:true }); }
+}
+async function _spShare(tid){ _spSendText(await _spText(_spT(tid)), '結算已複製，可以貼到 LINE'); }
+// 提醒某個人：只講他要付誰、多少（參考 LINE 分帳機器人「傳明細連結提醒付款」、Splitwise 的 Remind）
+async function _spRemind(tid, from, to, u){
+  const t = _spT(tid); if(!t) return;
+  const pay = to === t.me ? await getSetting('split_payinfo', '') : '', link = await _spGuestLink(t);
+  const txt = [`${_spN(t, from)} 你好～「${t.name}」的分帳算好了：`, `你要付給 ${_spN(t, to)} ${_spFmtU(u, t.base)}${_spCur(t.base)[2] ? '' : ' 元'}`,
+    ...(pay ? ['付款方式：' + pay] : []), ...(link ? ['明細：' + link] : [])].join('\n');
+  _spSendText(txt, '提醒文字已複製，可以傳給 ' + _spN(t, from));
 }
 function _spCsv(tid){
   const t = _spT(tid), cfg = _LD.cfg, q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"', d = _spDec(t.base);
@@ -522,8 +562,10 @@ async function _spSetSave(tid){
   document.querySelectorAll('#sp-tr [data-r]').forEach(i => { const v = _spRateNum(i.value); if(v > 0) t.rates[i.dataset.r] = v; });
   t.at = Date.now();
   if(typeof _shMeta === 'function') _shMeta(t);
+  const pi = $('sp-s-payinfo'); if(pi) await setSetting('split_payinfo', pi.value.trim().slice(0, 80));
   await _spSave(); toast('已儲存'); spTrip(tid, 'set');
   if(typeof _shSoon === 'function') _shSoon(tid);
+  _spAuto(tid);
 }
 async function _spMemDel(tid, mid){
   const t = _spT(tid);
@@ -542,45 +584,61 @@ async function _spDelTrip(tid){
   document.getElementById('sp-tr')?.remove(); ledgerSplit();
 }
 
-// ── 把我分攤的記進我的記帳（重按會更新：改了金額、日期就跟著改，刪掉的帳目就刪；你在記帳裡改的分類、帳戶會保留）──
-async function _spToLedger(tid){
-  const t = _spT(tid), cfg = await _ldCfg();
-  let acc = ''; try{ acc = localStorage.getItem('yc_ld_lastacc') || ''; }catch(e){}
-  if(!cfg.accs.some(a => a.id === acc && !a.hidden)) acc = (cfg.accs.find(a => !a.hidden) || {}).id || '';
-  const ov = _ldSheet('sp-sync', '記進我的記帳', `
-    <div class="gc-dim">每筆支出裡「分到你身上」的金額，會記成你記帳裡的一筆支出（備註「✈️ ${esc(t.name)}｜項目」）。還款不記。再按一次會更新，不會重複。</div>
-    <div class="ld-row2"><label><span>記在哪個帳戶</span><select id="sp-sy-acc">${cfg.accs.filter(a => !a.hidden).map(a => `<option value="${a.id}"${a.id === acc ? ' selected' : ''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
-      ${t.base !== 'TWD' ? `<label><span>1 ${t.base} ＝幾台幣</span><input id="sp-sy-rate" inputmode="decimal" value="${t.twd || ''}"></label>` : ''}</div>
-    ${typeof _evList === 'function' ? (() => {
-      const ds = t.exps.map(e => e.date).sort(), f = ds[0] || today(), l = ds[ds.length - 1] || f;
-      const evs = _evList(cfg).filter(e => !e.done || e.id === t.ev);
-      const def = t.ev && _evGet(cfg, t.ev) ? t.ev : ((evs.find(e => _evIn(e, f)) || {}).id || '__new');
-      return `<div class="ld-row2"><label><span>歸到活動</span><select id="sp-sy-ev">
-        <option value="">不歸到活動</option><option value="__new"${def === '__new' ? ' selected' : ''}>＋ 建立活動「${esc(t.name)}」（${f.slice(5).replace('-','/')}–${l.slice(5).replace('-','/')}）</option>
-        ${evs.map(e => `<option value="${e.id}"${e.id === def ? ' selected' : ''}>${e.icon} ${esc(e.name)}</option>`).join('')}</select></label></div>
-        <div class="gc-dim">歸到活動後，活動總覽會把這次分帳和你自己另外花的一起算。</div>`; })() : ''}
-    <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_spSyncGo('${t.id}')">記進記帳</button></div>`);
-  return ov;
+// ── 跟我的記帳連動（v4.85）──────────────────────────────────
+//   我分攤的 → 記帳裡的「支出」（sp:'群組id:帳目id'），統計、預算、活動都算得到
+//   勾「帳戶也對得上」（參考 Moze、Splitwise＋記帳 App 的應收應付做法）多一個帳戶「🤝 分帳往來」：
+//     · 我分攤的支出記在「分帳往來」
+//     · 我先付的錢：從我的帳戶 → 分帳往來（轉帳，sp:'…:p'）
+//     · 我還別人：我的帳戶 → 分帳往來；別人還我：分帳往來 → 我的帳戶
+//     所以「分帳往來」的餘額＝我在這個群組的結餘（正的＝別人欠我），真的帳戶只扣真的付出去的錢
+//   開了「自動」：這裡新增、修改、刪除、朋友記的同步回來，都會自動更新（重算一次，不會重複）
+//   你在記帳裡改的分類、（轉帳那筆的）帳戶會保留
+const _SP_ACC = 'split';
+const _SPA = { timer:{}, bg:0 };
+async function _spFlowAcc(cfg){
+  const a = cfg.accs.find(x => x.id === _SP_ACC);
+  if(!a){ cfg.accs.push({ id:_SP_ACC, name:'分帳往來', icon:'🤝', init:0 }); await _ldSaveCfg(); }
+  else if(a.hidden){ a.hidden = false; await _ldSaveCfg(); }
 }
-async function _spSyncGo(tid){
-  const t = _spT(tid), cfg = await _ldCfg(), d = _spDec(t.base);
-  const acc = document.getElementById('sp-sy-acc').value;
-  let k = 1;
-  if(t.base !== 'TWD'){ k = _spRateNum(document.getElementById('sp-sy-rate').value); if(!(k > 0)){ toast('請填 1 ' + t.base + ' 等於幾台幣'); return; } t.twd = k; }
-  // 歸到活動
-  let ev = document.getElementById('sp-sy-ev') ? document.getElementById('sp-sy-ev').value : (t.ev || '');
-  if(ev === '__new'){
-    const ds = t.exps.map(e => e.date).sort();
-    const ne = { id:'v' + Date.now().toString(36), at:Date.now(), name:t.name.slice(0, 24), icon:'✈️', from:ds[0] || today(), to:ds[ds.length - 1] || today(), budget:0, auto:false, done:false };
-    _evList(cfg).push(ne); await _ldSaveCfg(); ev = ne.id;
-  }
-  t.ev = ev;
-  const pre = t.id + ':', want = {};
+function _spAuto(tid, ms){
+  const t = _spT(tid); if(!t || !t.auto) return;
+  clearTimeout(_SPA.timer[tid]);
+  _SPA.timer[tid] = setTimeout(async () => {
+    try{
+      const r = await _spLedger(_spT(tid));
+      if(r && r.add + r.upd + r.del && document.getElementById('ledger-body')) renderLedger();
+    }catch(e){ console.warn('split→ledger', e); }
+  }, ms || 400);
+}
+// 記帳頁打開時：共享中、有連動記帳的群組，順便拿朋友新記的（每 2 分鐘最多一次）
+async function _spBg(){
+  if(Date.now() - _SPA.bg < 60000 || typeof _shSync !== 'function') return;
+  _SPA.bg = Date.now();
+  for(const t of await _spLoad())
+    if(t.auto && t.share && !t.share.gone && _shStatus(t.share) !== 'off' && Date.now() - (t.share.last || 0) > 120000) _shSync(t.id, true);
+}
+async function _spLedger(t){
+  if(!t) return null;
+  const cfg = await _ldCfg(), d = _spDec(t.base), k = t.base === 'TWD' ? 1 : +t.twd;
+  if(!(k > 0)) return null;
+  if(t.flow) await _spFlowAcc(cfg);
+  const real = id => id && id !== _SP_ACC && cfg.accs.some(a => a.id === id) ? id : '';
+  const acc0 = real(t.acc) || (cfg.accs.find(a => !a.hidden && a.id !== _SP_ACC) || {}).id || '';
+  const ev = t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev) ? t.ev : '';
+  const money = u => Math.round(u / 10 ** d * k * 100) / 100;
   const visCat = id => cfg.cats.out.some(c => c.id === id && !c.hidden) ? id : (cfg.cats.out.find(c => c.id === 'other' && !c.hidden) || cfg.cats.out.find(c => !c.hidden) || {}).id || '';
+  const pre = t.id + ':', want = {}, tag = `✈️ ${t.name}｜`;
   for(const e of t.exps){
-    if(e.kind !== 'exp') continue;
-    const u = _spExpU(t, e).owed[t.me] || 0; if(!u) continue;
-    want[pre + e.id] = { date:e.date, amount:Math.round(u / 10 ** d * k * 100) / 100, cat:visCat(e.cat), note:`✈️ ${t.name}｜${e.title}`.slice(0, 80) };
+    const x = _spExpU(t, e);
+    if(e.kind === 'exp'){
+      const u = x.owed[t.me] || 0;
+      if(u) want[pre + e.id] = { type:'out', date:e.date, amount:money(u), cat:visCat(e.cat), acc:t.flow ? _SP_ACC : '', note:(tag + e.title).slice(0, 80) };
+      const p = t.flow ? x.paid[t.me] || 0 : 0;
+      if(p) want[pre + e.id + ':p'] = { type:'tr', date:e.date, amount:money(p), real:real((t.payAcc || {})[e.id]), toSplit:true, note:(tag + e.title + '（我先付）').slice(0, 80) };
+    } else if(t.flow && e.from !== e.to && (e.from === t.me || e.to === t.me)){
+      want[pre + e.id] = { type:'tr', date:e.date, amount:money(x.tot), real:'', toSplit:e.from === t.me,
+        note:(tag + (e.from === t.me ? '我還給 ' + _spN(t, e.to) : _spN(t, e.from) + ' 還我')).slice(0, 80) };
+    }
   }
   // 讀全部月份，拿掉這個群組舊的那幾筆，再放新的（舊的 id、分類、帳戶沿用）
   const rows = (await da('settings')).filter(r => /^ledger_\d{4}-\d{2}$/.test(r.key) && Array.isArray(r.value));
@@ -589,21 +647,108 @@ async function _spSyncGo(tid){
     const mk = r.key.slice(7);
     months[mk] = r.value.filter(x => { if(x.sp && x.sp.startsWith(pre)){ olds[x.sp] = x; dirty.add(mk); return false; } return true; });
   });
-  let add = 0, upd = 0, del = 0;
+  let add = 0, upd = 0;
   for(const [sp, w] of Object.entries(want)){
     const o = olds[sp], mk = w.date.slice(0, 7);
-    if(o){ const same = o.date === w.date && o.amount === w.amount && o.note === w.note; if(!same) upd++; delete olds[sp]; }
-    else add++;
-    (months[mk] = months[mk] || []).push({ ...(o || {}), id:o ? o.id : 't' + Date.now() + Math.random().toString(36).slice(2, 6), date:w.date, type:'out', amount:w.amount,
-      cat:o ? o.cat : w.cat, acc:o ? o.acc : acc, acc2:'', note:w.note, at:o ? o.at : Date.now(), sp });
-    { const x = months[mk][months[mk].length - 1]; if(ev) x.ev = ev; else delete x.ev; }
-    dirty.add(mk);
+    let tx;
+    if(w.type === 'out'){
+      const acc = w.acc || real(o && o.type === 'out' && o.acc) || acc0;
+      tx = { ...(o || {}), type:'out', cat:o && o.type === 'out' ? o.cat : w.cat, acc, acc2:'' };
+      if(ev) tx.ev = ev; else delete tx.ev;
+    } else {
+      const oReal = o && o.type === 'tr' ? real(o.acc === _SP_ACC ? o.acc2 : o.acc) : '';
+      const r = w.real || oReal || acc0;
+      tx = { ...(o || {}), type:'tr', cat:'', acc:w.toSplit ? r : _SP_ACC, acc2:w.toSplit ? _SP_ACC : r };
+      delete tx.ev;
+    }
+    Object.assign(tx, { id:o ? o.id : 't' + Date.now() + Math.random().toString(36).slice(2, 6), date:w.date, amount:w.amount, note:w.note, at:o ? o.at : Date.now(), sp });
+    if(!o) add++;
+    else if(['type', 'date', 'amount', 'note', 'acc', 'acc2', 'cat', 'ev'].some(f => (o[f] || '') !== (tx[f] || ''))) upd++;
+    delete olds[sp];
+    (months[mk] = months[mk] || []).push(tx); dirty.add(mk);
   }
-  del = Object.keys(olds).length;
-  for(const mk of dirty) await _ldSaveMonth(mk, months[mk] || []);
+  const del = Object.keys(olds).length;
+  if(add + upd + del) for(const mk of dirty) await _ldSaveMonth(mk, months[mk] || []);
   t.synced = Date.now(); await _spSave();
+  return { add, upd, del };
+}
+async function _spToLedger(tid){
+  const t = _spT(tid), cfg = await _ldCfg();
+  let acc = t.acc; try{ if(!acc) acc = localStorage.getItem('yc_ld_lastacc') || ''; }catch(e){}
+  if(!cfg.accs.some(a => a.id === acc && !a.hidden && a.id !== _SP_ACC)) acc = (cfg.accs.find(a => !a.hidden && a.id !== _SP_ACC) || {}).id || '';
+  const first = t.auto == null && !t.synced;
+  const ov = _ldSheet('sp-sync', '📒 跟我的記帳連動', `
+    <div class="gc-dim">每筆支出裡「分到你身上」的金額，會變成你記帳裡的一筆支出（備註「✈️ ${esc(t.name)}｜項目」），統計、預算、活動都算得到。不會重複記。</div>
+    <label class="spl-ck"><input type="checkbox" id="sp-sy-auto"${first || t.auto ? ' checked' : ''}><span><b>自動更新</b><small>之後新增、修改、刪除、朋友記的，都自動更新到記帳，不用再按</small></span></label>
+    <label class="spl-ck"><input type="checkbox" id="sp-sy-flow"${first || t.flow ? ' checked' : ''}><span><b>帳戶餘額也對得上</b><small>我先墊的錢從帳戶扣掉、記成「🤝 分帳往來」（＝別人欠我的）；還款記成轉帳。不勾就只記我分攤的支出</small></span></label>
+    <div class="ld-row2"><label><span>預設帳戶（我付錢、收錢用的）</span><select id="sp-sy-acc">${cfg.accs.filter(a => !a.hidden && a.id !== _SP_ACC).map(a => `<option value="${a.id}"${a.id === acc ? ' selected' : ''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
+      ${t.base !== 'TWD' ? `<label><span>1 ${t.base} ＝幾台幣</span><input id="sp-sy-rate" inputmode="decimal" value="${t.twd || ''}"></label>` : ''}</div>
+    ${typeof _evList === 'function' ? (() => {
+      const ds = t.exps.map(e => e.date).sort(), f = ds[0] || today(), l = ds[ds.length - 1] || f;
+      const evs = _evList(cfg).filter(e => !e.done || e.id === t.ev);
+      const def = t.ev != null && (t.ev === '' || _evGet(cfg, t.ev)) ? t.ev : ((evs.find(e => _evIn(e, f)) || {}).id || '__new');
+      return `<div class="ld-row2"><label><span>歸到活動</span><select id="sp-sy-ev">
+        <option value=""${def === '' ? ' selected' : ''}>不歸到活動</option><option value="__new"${def === '__new' ? ' selected' : ''}>＋ 建立活動「${esc(t.name)}」（${f.slice(5).replace('-','/')}–${l.slice(5).replace('-','/')}）</option>
+        ${evs.map(e => `<option value="${e.id}"${e.id === def ? ' selected' : ''}>${e.icon} ${esc(e.name)}</option>`).join('')}</select></label></div>
+        <div class="gc-dim">歸到活動後，活動總覽會把這次分帳和你自己另外花的一起算。</div>`; })() : ''}
+    <div class="plan-ed-actions">
+      ${t.auto ? `<button class="plan-ed-del" onclick="_spLdOff('${t.id}')">停止自動</button>` : ''}
+      <button class="plan-ed-save" onclick="_spSyncGo('${t.id}')">${t.synced ? '儲存並更新記帳' : '記進記帳'}</button></div>`);
+  return ov;
+}
+async function _spLdOff(tid){
+  const t = _spT(tid); t.auto = false; await _spSave();
   document.getElementById('sp-sync')?.remove();
-  toast(add + upd + del ? `記帳：新增 ${add} 筆${upd ? `、更新 ${upd} 筆` : ''}${del ? `、刪掉 ${del} 筆` : ''}` : '記帳裡已經是最新的', 3500);
+  toast('已停止自動更新（已經記進去的不會刪）'); spTrip(tid, 'set');
+}
+async function _spSyncGo(tid){
+  const t = _spT(tid), cfg = await _ldCfg(), $ = id => document.getElementById(id);
+  if(t.base !== 'TWD'){ const k = _spRateNum($('sp-sy-rate').value); if(!(k > 0)){ toast('請填 1 ' + t.base + ' 等於幾台幣'); return; } t.twd = k; }
+  t.acc = $('sp-sy-acc').value;
+  t.auto = $('sp-sy-auto').checked;
+  t.flow = $('sp-sy-flow').checked;
+  // 歸到活動
+  let ev = $('sp-sy-ev') ? $('sp-sy-ev').value : (t.ev || '');
+  if(ev === '__new'){
+    const ds = t.exps.map(e => e.date).sort();
+    const ne = { id:'v' + Date.now().toString(36), at:Date.now(), name:t.name.slice(0, 24), icon:'✈️', from:ds[0] || today(), to:ds[ds.length - 1] || today(), budget:0, auto:false, done:false };
+    _evList(cfg).push(ne); await _ldSaveCfg(); ev = ne.id;
+  }
+  t.ev = ev;
+  const r = await _spLedger(t);
+  $('sp-sync')?.remove();
+  toast(r && r.add + r.upd + r.del ? `記帳：新增 ${r.add} 筆${r.upd ? `、更新 ${r.upd} 筆` : ''}${r.del ? `、刪掉 ${r.del} 筆` : ''}${t.auto ? '，之後會自動更新' : ''}` : '記帳裡已經是最新的' + (t.auto ? '，之後會自動更新' : ''), 3500);
   if(typeof renderLedger === 'function') renderLedger();
   spTrip(tid, 'set');
+}
+
+// ── 從記帳過來 ─────────────────────────────────────────────
+// 記帳裡點到分帳記的那筆：說明＋打開分帳
+async function _spLdNote(sp){
+  const [tid, eid] = String(sp).split(':'), t = (await _spLoad()).find(x => x.id === tid);
+  if(!t) return `<div class="spl-ldnote">✈️ 這筆是分帳記的（那個分帳群組已經刪了，這筆可以自己改）</div>`;
+  return `<div class="spl-ldnote">✈️ 這筆是分帳「${esc(t.name)}」${t.auto ? '自動' : ''}記的：金額、日期跟著分帳走${t.auto ? '，在這裡改會被蓋回去' : ''}，要改請到分帳改；分類可以在這裡改。
+    <button onclick="_spOpenFromLd('${tid}','${eid}')">打開分帳</button></div>`;
+}
+function _spOpenFromLd(tid, eid){
+  document.getElementById('ld-ed')?.remove();
+  spTrip(tid, 'list').then(() => { const t = _spT(tid), e = t && t.exps.find(x => x.id === eid); if(e) e.kind === 'pay' ? spPay(tid, null, null, null, eid) : spExp(tid, eid); });
+}
+// 記帳「記一筆」裡的「✈️ 跟朋友分」：把這筆帶去分帳（分帳群組有連動記帳的話，記帳那邊自動變成我分攤的那份）
+async function _spLdBtn(){
+  const box = document.getElementById('ld-spbtn'), ov = document.getElementById('ld-ed'); if(!box || !ov) return;
+  const L = await _spLoad();
+  box.innerHTML = L.length && ov._type === 'out' ? `<button class="spl-ldbtn" onclick="_spFromLd()">✈️ 這筆要跟朋友分</button>` : '';
+}
+async function _spFromLd(){
+  const ov = document.getElementById('ld-ed'); if(!ov) return;
+  const amount = _ldEval(document.getElementById('ld-amt').value);
+  if(!(amount > 0)){ toast('先輸入金額'); return; }
+  const pre = { amount, title:document.getElementById('ld-note').value.trim(), cat:ov._cat, date:document.getElementById('ld-date').value || today(), acc:document.getElementById('ld-acc').value };
+  const L = (await _spLoad()).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  const go = tid => { document.getElementById('sp-pick')?.remove(); ov.remove(); spTrip(tid, 'list').then(() => spExp(tid, null, pre)); };
+  if(L.length === 1) return go(L[0].id);
+  window._spPickGo = go;
+  _ldSheet('sp-pick', '要記到哪個分帳？', L.map(t => `<div class="ld-row" onclick="_spPickGo('${t.id}')"><span class="ld-ic">${t.share && !t.share.gone ? '🔗' : '✈️'}</span>
+    <span class="ld-tx"><b>${esc(t.name)}</b><small>${t.members.length} 人${t.auto ? ' · 📒 自動記帳' : ''}</small></span></div>`).join(''));
 }
