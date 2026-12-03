@@ -29,7 +29,8 @@ async function _psIndex(){
     const cfg = await _ldCfg();
     (await _ldAllTx()).forEach(t => {
       const c = t.type === 'tr' ? { name:'轉帳', icon:'⇄' } : _ldCat(cfg, t.type, t.cat);
-      const acc = _ldAcc(cfg, t.acc).name + (t.type === 'tr' ? ' → ' + _ldAcc(cfg, t.acc2).name : '');
+      const ev = t.ev && typeof _evGet === 'function' ? _evGet(cfg, t.ev) : null;
+      const acc = _ldAcc(cfg, t.acc).name + (t.type === 'tr' ? ' → ' + _ldAcc(cfg, t.acc2).name : '') + (ev ? ' · ' + ev.icon + ' ' + ev.name : '');
       items.push({ src:'ledger', date:t.date, id:t.id, title:c.icon + ' ' + c.name + (t.note ? '　' + t.note : ''), note:acc + ' ' + t.amount, sub:acc,
         amount:t.amount, type:t.type, cat:t.cat, catName:c.name });
     });

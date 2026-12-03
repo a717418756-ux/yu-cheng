@@ -126,11 +126,13 @@ async function renderLedger(){
       <div><small>結餘</small><b>${_ldMoney(inc - out)}</b></div>
     </div>
     ${bud}
+    <div id="ev-bar"></div>
     <div id="ln-bar"></div>
     <div class="ld-tools">
       <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
       ${typeof _lnPlug === 'function' && _lnPlug() ? '<button onclick="ledgerNotif()">🔔 通知記帳</button>' : ''}
       <button onclick="ledgerSplit()">✈️ 分帳</button>
+      <button onclick="ledgerEvents()">🏷️ 活動</button>
       <button onclick="ledgerStats()">📊 統計</button>
       <button onclick="ledgerBudget()">🎯 預算</button>
       <button onclick="ledgerRecur()">🔁 固定收支</button>
@@ -139,6 +141,7 @@ async function renderLedger(){
       <button onclick="ledgerExport()">⬇ 匯出</button>
     </div>
     <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;
+  if(typeof _evBar === 'function') _evBar(cfg, list);              // 進行中的活動、本月活動
   if(typeof lnRefresh === 'function'){ _lnBar(); lnRefresh(); }   // App：讀狀態列的消費通知
   const w = document.getElementById('ld-list');
   if(w && !w._sw){
@@ -154,7 +157,7 @@ function _ldRow(cfg, t){
   const acc = tr ? _ldAcc(cfg, t.acc).name + ' → ' + _ldAcc(cfg, t.acc2).name : _ldAcc(cfg, t.acc).name;
   return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
     <span class="ld-ic">${c.icon}</span>
-    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}${t.sp ? ' <small>✈️</small>' : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
+    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}${t.sp ? ' <small>✈️</small>' : ''}${t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev) ? ` <small class="ev-tag">${_evGet(cfg, t.ev).icon} ${esc(_evGet(cfg, t.ev).name)}</small>` : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
     <span class="ld-amt ${t.type}">${t.type === 'out' ? '−' : t.type === 'in' ? '+' : ''}${_ldMoney(t.amount)}</span></div>`;
 }
 function ledgerMonth(n){ _LD.month = n ? _ldShift(_LD.month || _ldMk(), n) : _ldMk(); renderLedger(); }
@@ -180,6 +183,8 @@ async function _ldEditor(t, preset){
   const cfg = await _ldCfg();
   const isNew = !t;
   const def = isNew ? { type:preset.type || 'out', amount:'', cat:'', acc:(cfg.accs.find(a=>!a.hidden) || {}).id, acc2:'', note:'', date:preset.date || (_LD.month && _LD.month !== _ldMk() ? _LD.month + '-01' : today()) } : t;
+  // 活動：編輯沿用原本的；新的一筆照日期自動挑進行中的活動（從活動總覽按的就用那個活動）
+  const ev0 = !isNew ? (t.ev || '') : preset.ev || (typeof _evAuto === 'function' ? (_evAuto(cfg, def.date) || {}).id || '' : '');
   // 上次用的帳戶
   if(isNew){ try{ const la = localStorage.getItem('yc_ld_lastacc'); if(la && cfg.accs.some(a => a.id === la && !a.hidden)) def.acc = la; }catch(e){} }
   const ov = _ldSheet('ld-ed', isNew ? '記一筆' : '編輯', `
@@ -193,16 +198,18 @@ async function _ldEditor(t, preset){
     <div class="ld-row2">
       <label><span id="ld-acc-l">${def.type==='tr'?'從':'帳戶'}</span><select id="ld-acc">${cfg.accs.filter(a=>!a.hidden || a.id===def.acc).map(a => `<option value="${a.id}"${a.id===def.acc?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
       <label id="ld-acc2-w" style="${def.type==='tr'?'':'display:none'}"><span>轉到</span><select id="ld-acc2">${cfg.accs.filter(a=>!a.hidden || a.id===def.acc2).map(a => `<option value="${a.id}"${a.id===def.acc2?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
-      <label><span>日期</span><input type="date" id="ld-date" value="${def.date}"></label>
+      <label><span>日期</span><input type="date" id="ld-date" value="${def.date}" onchange="typeof _evEdDate==='function'&&_evEdDate()"></label>
     </div>
+    <div id="ld-evbox"></div>
     <label class="ld-lbl">備註</label>
     <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80">
     <div class="plan-ed-actions">
       ${!isNew ? `<button class="plan-ed-del" onclick="_ldDelete('${t.date}','${t.id}')">刪除</button>` : `<button class="plan-ed-del ld-again" onclick="_ldSave(true)">存了再記</button>`}
       <button class="plan-ed-save" onclick="_ldSave(false)">儲存</button>
     </div>`);
-  ov._t = t; ov._type = def.type; ov._cat = def.cat;
+  ov._t = t; ov._type = def.type; ov._cat = def.cat; ov._ev = ev0; ov._evTouched = !!(preset && preset.ev);
   _ldRenderCats();
+  if(typeof _evEdBox === 'function') _evEdBox();
   if(isNew) setTimeout(() => document.getElementById('ld-amt')?.focus(), 80);
 }
 // 數字鍵盤沒有 + × ÷：在游標位置插入運算符號；「=」直接算出結果
@@ -237,6 +244,7 @@ function _ldType(v){
   document.getElementById('ld-acc2-w').style.display = v === 'tr' ? '' : 'none';
   document.getElementById('ld-acc-l').textContent = v === 'tr' ? '從' : '帳戶';
   ov._cat = ''; _ldRenderCats();
+  if(typeof _evEdBox === 'function') _evEdBox();
 }
 async function _ldSave(again){
   const ov = document.getElementById('ld-ed'); if(!ov) return;
@@ -250,6 +258,7 @@ async function _ldSave(again){
   let cat = type === 'tr' ? '' : ov._cat;
   if(type !== 'tr' && !cat){ const cfg = await _ldCfg(); cat = (cfg.cats[type].find(c => !c.hidden) || {}).id || ''; }
   const t = { ...(old || {}), id:old ? old.id : 't' + Date.now(), date, type, amount, cat, acc, acc2, note, at:old ? old.at : Date.now() };
+  if(type !== 'tr' && ov._ev) t.ev = ov._ev; else delete t.ev;
   if(old && old.date.slice(0,7) !== date.slice(0,7)){
     const L = await _ldMonth(old.date.slice(0,7)); await _ldSaveMonth(old.date.slice(0,7), L.filter(x => x.id !== old.id));
   }
@@ -480,8 +489,9 @@ async function ledgerExport(){
   const cfg = await _ldCfg(), all = (await _ldAllTx()).sort((a,b) => a.date.localeCompare(b.date) || (a.at||0) - (b.at||0));
   if(!all.length){ toast('還沒有記帳資料'); return; }
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const rows = [['日期','類型','金額','分類','帳戶','轉入帳戶','備註']].concat(all.map(t => [t.date, t.type === 'out' ? '支出' : t.type === 'in' ? '收入' : '轉帳', t.amount,
-    t.type === 'tr' ? '' : _ldCat(cfg, t.type, t.cat).name, _ldAcc(cfg, t.acc).name, t.type === 'tr' ? _ldAcc(cfg, t.acc2).name : '', t.note || '']));
+  const evName = id => { const e = id && typeof _evGet === 'function' ? _evGet(cfg, id) : null; return e ? e.name : ''; };
+  const rows = [['日期','類型','金額','分類','帳戶','轉入帳戶','備註','活動']].concat(all.map(t => [t.date, t.type === 'out' ? '支出' : t.type === 'in' ? '收入' : '轉帳', t.amount,
+    t.type === 'tr' ? '' : _ldCat(cfg, t.type, t.cat).name, _ldAcc(cfg, t.acc).name, t.type === 'tr' ? _ldAcc(cfg, t.acc2).name : '', t.note || '', evName(t.ev)]));
   dl('﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), '記帳_' + today() + '.csv', 'text/csv');
   toast('已匯出 ' + all.length + ' 筆');
 }

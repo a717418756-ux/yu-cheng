@@ -528,6 +528,14 @@ async function _spToLedger(tid){
     <div class="gc-dim">每筆支出裡「分到你身上」的金額，會記成你記帳裡的一筆支出（備註「✈️ ${esc(t.name)}｜項目」）。還款不記。再按一次會更新，不會重複。</div>
     <div class="ld-row2"><label><span>記在哪個帳戶</span><select id="sp-sy-acc">${cfg.accs.filter(a => !a.hidden).map(a => `<option value="${a.id}"${a.id === acc ? ' selected' : ''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
       ${t.base !== 'TWD' ? `<label><span>1 ${t.base} ＝幾台幣</span><input id="sp-sy-rate" inputmode="decimal" value="${t.twd || ''}"></label>` : ''}</div>
+    ${typeof _evList === 'function' ? (() => {
+      const ds = t.exps.map(e => e.date).sort(), f = ds[0] || today(), l = ds[ds.length - 1] || f;
+      const evs = _evList(cfg).filter(e => !e.done || e.id === t.ev);
+      const def = t.ev && _evGet(cfg, t.ev) ? t.ev : ((evs.find(e => _evIn(e, f)) || {}).id || '__new');
+      return `<div class="ld-row2"><label><span>歸到活動</span><select id="sp-sy-ev">
+        <option value="">不歸到活動</option><option value="__new"${def === '__new' ? ' selected' : ''}>＋ 建立活動「${esc(t.name)}」（${f.slice(5).replace('-','/')}–${l.slice(5).replace('-','/')}）</option>
+        ${evs.map(e => `<option value="${e.id}"${e.id === def ? ' selected' : ''}>${e.icon} ${esc(e.name)}</option>`).join('')}</select></label></div>
+        <div class="gc-dim">歸到活動後，活動總覽會把這次分帳和你自己另外花的一起算。</div>`; })() : ''}
     <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_spSyncGo('${t.id}')">記進記帳</button></div>`);
   return ov;
 }
@@ -536,6 +544,14 @@ async function _spSyncGo(tid){
   const acc = document.getElementById('sp-sy-acc').value;
   let k = 1;
   if(t.base !== 'TWD'){ k = _spRateNum(document.getElementById('sp-sy-rate').value); if(!(k > 0)){ toast('請填 1 ' + t.base + ' 等於幾台幣'); return; } t.twd = k; }
+  // 歸到活動
+  let ev = document.getElementById('sp-sy-ev') ? document.getElementById('sp-sy-ev').value : (t.ev || '');
+  if(ev === '__new'){
+    const ds = t.exps.map(e => e.date).sort();
+    const ne = { id:'v' + Date.now().toString(36), at:Date.now(), name:t.name.slice(0, 24), icon:'✈️', from:ds[0] || today(), to:ds[ds.length - 1] || today(), budget:0, auto:false, done:false };
+    _evList(cfg).push(ne); await _ldSaveCfg(); ev = ne.id;
+  }
+  t.ev = ev;
   const pre = t.id + ':', want = {};
   const visCat = id => cfg.cats.out.some(c => c.id === id && !c.hidden) ? id : (cfg.cats.out.find(c => c.id === 'other' && !c.hidden) || cfg.cats.out.find(c => !c.hidden) || {}).id || '';
   for(const e of t.exps){
@@ -557,6 +573,7 @@ async function _spSyncGo(tid){
     else add++;
     (months[mk] = months[mk] || []).push({ ...(o || {}), id:o ? o.id : 't' + Date.now() + Math.random().toString(36).slice(2, 6), date:w.date, type:'out', amount:w.amount,
       cat:o ? o.cat : w.cat, acc:o ? o.acc : acc, acc2:'', note:w.note, at:o ? o.at : Date.now(), sp });
+    { const x = months[mk][months[mk].length - 1]; if(ev) x.ev = ev; else delete x.ev; }
     dirty.add(mk);
   }
   del = Object.keys(olds).length;
