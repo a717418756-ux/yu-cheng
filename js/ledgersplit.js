@@ -98,7 +98,7 @@ async function ledgerSplit(){
     <div class="gc-dim">旅遊、聚餐、室友一起花錢：每筆記誰付的、分給誰，App 算出誰該還誰多少（用最少次數還完）。</div>
     ${L.length ? L.map(t => {
       const c = _spCalc(t), mb = c.bal[t.me] || 0, done = c.n && !Object.values(c.bal).some(v => v);
-      return `<div class="ld-row spl-trow" onclick="spTrip('${t.id}','list')"><span class="ld-ic">✈️</span>
+      return `<div class="ld-row spl-trow" onclick="spTrip('${t.id}','list')"><span class="ld-ic">${t.share && !t.share.gone ? '🔗' : '✈️'}</span>
         <span class="ld-tx"><b>${esc(t.name)}</b><small>${t.members.length} 人 · ${c.n} 筆 · 共 ${_spFmtU(c.spend, t.base)}</small></span>
         <span class="spl-st ${done ? 'ok' : mb > 0 ? 'in' : mb < 0 ? 'out' : ''}">${done ? '✓ 已結清' : mb > 0 ? '應收 ' + _spFmtU(mb, t.base) : mb < 0 ? '要付 ' + _spFmtU(-mb, t.base) : '我不用付'}</span></div>`;
     }).join('') : '<div class="plan-wk-none">還沒有分帳群組</div>'}
@@ -138,7 +138,8 @@ async function spTrip(tid, tab){
   if(_SP.tab === 'list'){
     const L = t.exps.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
     const days = {}; L.forEach(e => (days[e.date] = days[e.date] || []).push(e));
-    inner = `<div class="spl-acts"><button class="plan-ed-save" onclick="spExp('${t.id}')">＋ 新增支出</button><button class="plan-ed-del spl-sec" onclick="spPay('${t.id}')">🤝 記還款</button></div>
+    inner = `${!t.share && typeof spShare === 'function' ? `<div class="spl-shbar invite" onclick="spShare('${t.id}')"><span>🔗 邀請朋友一起記<small>給一個連結，朋友不用裝 App 就能記帳、看結算</small></span><b>›</b></div>` : ''}
+      <div class="spl-acts"><button class="plan-ed-save" onclick="spExp('${t.id}')">＋ 新增支出</button><button class="plan-ed-del spl-sec" onclick="spPay('${t.id}')">🤝 記還款</button></div>
       ${Object.keys(days).sort().reverse().map(d => {
         const dt = _planDate(d), sum = days[d].filter(e => e.kind === 'exp').reduce((s, e) => s + _spExpU(t, e).tot, 0);
         return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth() + 1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）</span><span>${sum ? _spFmtU(sum, B) : ''}</span></div>
@@ -185,6 +186,7 @@ async function spTrip(tid, tab){
       <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_spSetSave('${t.id}')">儲存設定</button></div>
       <div class="gc-h">其他</div>
       <div class="spl-acts col">
+        ${typeof spShare === 'function' ? `<button class="plan-ed-del spl-sec" onclick="spShare('${t.id}')">🔗 一起記（分享連結給朋友）${t.share && !t.share.gone ? '・共享中' : ''}</button>` : ''}
         <button class="plan-ed-del spl-sec" onclick="_spToLedger('${t.id}')">📒 把我分攤的記進我的記帳${t.synced ? '（更新）' : ''}</button>
         <button class="plan-ed-del spl-sec" onclick="_spCsv('${t.id}')">⬇ 匯出 CSV</button>
         <button class="plan-ed-del spl-danger" onclick="_spDelTrip('${t.id}')">刪除這個分帳群組</button>
@@ -198,6 +200,7 @@ async function spTrip(tid, tab){
       <div><small>我分攤</small><b>${_spFmtU(c.owed[t.me] || 0, B)}</b></div>
       <div><small>${mb > 0 ? '我應收' : mb < 0 ? '我要付' : '我的結餘'}</small><b class="${mb > 0 ? 'in' : mb < 0 ? 'out' : ''}">${_spFmtU(Math.abs(mb), B)}</b></div>
     </div>
+    ${t.share && typeof _shBar === 'function' ? _shBar(t) : ''}
     <div class="ld-seg spl-tabs">${tabs.map(([v, n]) => `<button class="${_SP.tab === v ? 'on' : ''}" onclick="spTrip('${t.id}','${v}')">${n}</button>`).join('')}</div>
     ${inner}`;
   // 已經開著：只換內容（切分頁、存完帳不要整張重新滑上來）；同一分頁保留捲動位置
@@ -206,13 +209,17 @@ async function spTrip(tid, tab){
     const sh = ex.querySelector('.sh'), y = ex._tab === _SP.tab && sh ? sh.scrollTop : 0;
     ex.querySelector('.sht span').innerHTML = title; ex.querySelector('.ld-shb').innerHTML = html;
     if(sh) sh.scrollTop = y;
-  } else _ldSheet('sp-tr', title, html, true)._tid = tid;
+  } else {
+    _ldSheet('sp-tr', title, html, true)._tid = tid;
+    // 共享中：一打開就拿朋友最新記的
+    if(t.share && !t.share.gone && typeof _shSync === 'function' && Date.now() - (t.share.last || 0) > 8000) _shSync(tid, true);
+  }
   document.getElementById('sp-tr')._tab = _SP.tab;
 }
 function _spRow(t, cfg, e){
   if(e.kind === 'pay'){
     return `<div class="ld-row" onclick="spPay('${t.id}',null,null,null,'${e.id}')"><span class="ld-ic">🤝</span>
-      <span class="ld-tx"><b>${esc(_spN(t, e.from))} 還給 ${esc(_spN(t, e.to))}</b><small>還款</small></span><span class="ld-amt in">${_spFmtA(e.amount, t.base)}</span></div>`;
+      <span class="ld-tx"><b>${esc(_spN(t, e.from))} 還給 ${esc(_spN(t, e.to))}</b><small>還款${e.by && e.by.g ? ' · ' + esc(_spN(t, e.by.m)) + '記' : ''}</small></span><span class="ld-amt in">${_spFmtA(e.amount, t.base)}</span></div>`;
   }
   const k = _ldCat(cfg, 'out', e.cat), x = _spExpU(t, e);
   const who = e.payers ? Object.keys(e.payers).filter(id => +e.payers[id] > 0).map(id => _spN(t, id)).join('、') : _spN(t, e.payer);
@@ -220,7 +227,7 @@ function _spRow(t, cfg, e){
   const how = e.mode === 'eq' ? (np === t.members.length ? '全部人平分' : np + ' 人平分') : e.mode === 'share' ? np + ' 人按份數' : np + ' 人各付各的';
   const mine = x.owed[t.me] || 0;
   return `<div class="ld-row" onclick="spExp('${t.id}','${e.id}')"><span class="ld-ic">${k.icon}</span>
-    <span class="ld-tx"><b>${esc(e.title || k.name)}</b><small>${esc(who)} 付 · ${how}</small></span>
+    <span class="ld-tx"><b>${esc(e.title || k.name)}</b><small>${esc(who)} 付 · ${how}${e.by && e.by.g ? ' · ' + esc(_spN(t, e.by.m)) + '記' : ''}</small></span>
     <span class="spl-amt"><b>${_spFmtA(e.amount, e.cur)}</b>${e.cur !== t.base ? `<small>≈ ${_spFmtU(x.tot, t.base)}</small>` : ''}<small>${mine ? '我 ' + _spFmtU(mine, t.base) : '我不用分'}</small></span></div>`;
 }
 
@@ -410,8 +417,10 @@ async function _spExpSave(){
   if(e.cur !== t.base) t.rates[e.cur] = out.rate;
   t.lastCur = e.cur; t.at = Date.now();
   const i = t.exps.findIndex(x => x.id === out.id);
-  if(i >= 0) t.exps[i] = out; else t.exps.push(out);
+  if(i >= 0){ if(ov._old && ov._old.by) out.by = ov._old.by; t.exps[i] = out; } else t.exps.push(out);
+  if(typeof _shMark === 'function') _shMark(t, out.id);
   await _spSave();
+  if(typeof _shSoon === 'function') _shSoon(t.id);
   ov.remove();
   toast((i >= 0 ? '已更新 ' : '已記下 ') + _spFmtA(out.amount, out.cur));
   spTrip(t.id, 'list');
@@ -419,7 +428,9 @@ async function _spExpSave(){
 async function _spExpDel(tid, eid){
   if(!await askConfirm('刪除這筆？', '刪掉後結餘會重算。', '刪除', '取消', 'danger')) return;
   const t = _spT(tid); t.exps = t.exps.filter(x => x.id !== eid); t.at = Date.now();
+  if(typeof _shMark === 'function') _shMark(t, eid, true);
   await _spSave(); _spOv()?.remove(); spTrip(tid);
+  if(typeof _shSoon === 'function') _shSoon(tid);
 }
 
 // ── 還款 ───────────────────────────────────────────────────
@@ -450,8 +461,10 @@ async function _spPaySave(){
   const o = { id:ov._old ? ov._old.id : _spUid('p'), kind:'pay', date:$('sp-pd').value || today(), title:'還款', amount:Math.round(amount * 10 ** d) / 10 ** d,
     cur:t.base, from, to, at:ov._old ? ov._old.at : Date.now() };
   const i = t.exps.findIndex(x => x.id === o.id);
-  if(i >= 0) t.exps[i] = o; else t.exps.push(o);
+  if(i >= 0){ if(ov._old && ov._old.by) o.by = ov._old.by; t.exps[i] = o; } else t.exps.push(o);
+  if(typeof _shMark === 'function') _shMark(t, o.id);
   t.at = Date.now(); await _spSave(); ov.remove();
+  if(typeof _shSoon === 'function') _shSoon(t.id);
   toast(`已記下：${_spN(t, from)} 還給 ${_spN(t, to)} ${_spFmtA(o.amount, t.base)}`);
   spTrip(t.id);
 }
@@ -459,8 +472,10 @@ async function _spPayAll(tid){
   const t = _spT(tid), tr = _spSettle(t, _spCalc(t).bal); if(!tr.length) return;
   if(!await askConfirm('全部記為已還？', tr.map(x => `${_spN(t, x.from)} → ${_spN(t, x.to)}　${_spFmtU(x.u, t.base)}`).join('\n') + '\n\n會記 ' + tr.length + ' 筆還款，之後還能個別刪掉。', '記為已還', '取消')) return;
   const d = _spDec(t.base), now = Date.now();
-  tr.forEach((x, i) => t.exps.push({ id:_spUid('p') + i, kind:'pay', date:today(), title:'還款', amount:x.u / 10 ** d, cur:t.base, from:x.from, to:x.to, at:now + i }));
+  tr.forEach((x, i) => { const p = { id:_spUid('p') + i, kind:'pay', date:today(), title:'還款', amount:x.u / 10 ** d, cur:t.base, from:x.from, to:x.to, at:now + i };
+    t.exps.push(p); if(typeof _shMark === 'function') _shMark(t, p.id); });
   t.at = now; await _spSave(); toast('✓ 已結清'); spTrip(tid);
+  if(typeof _shSoon === 'function') _shSoon(tid);
 }
 
 // ── 分享結算、匯出 ───────────────────────────────────────────
@@ -505,16 +520,24 @@ async function _spSetSave(tid){
   for(const n of _spSplitNames($('sp-s-add').value)){ if(!names.has(n) && t.members.length < 30){ t.members.push({ id:'m' + (++seq), name:n.slice(0, 12) }); names.add(n); } }
   if(!t.exps.length) t.base = $('sp-s-base').value || t.base;
   document.querySelectorAll('#sp-tr [data-r]').forEach(i => { const v = _spRateNum(i.value); if(v > 0) t.rates[i.dataset.r] = v; });
-  t.at = Date.now(); await _spSave(); toast('已儲存'); spTrip(tid, 'set');
+  t.at = Date.now();
+  if(typeof _shMeta === 'function') _shMeta(t);
+  await _spSave(); toast('已儲存'); spTrip(tid, 'set');
+  if(typeof _shSoon === 'function') _shSoon(tid);
 }
 async function _spMemDel(tid, mid){
   const t = _spT(tid);
   if(!await askConfirm(`移除「${_spN(t, mid)}」？`, '這個人沒有任何帳目才能移除。', '移除', '取消')) return;
-  t.members = t.members.filter(m => m.id !== mid); t.at = Date.now(); await _spSave(); spTrip(tid, 'set');
+  t.members = t.members.filter(m => m.id !== mid); t.at = Date.now();
+  if(typeof _shMeta === 'function') _shMeta(t, mid);
+  await _spSave(); spTrip(tid, 'set');
+  if(typeof _shSoon === 'function') _shSoon(tid);
 }
 async function _spDelTrip(tid){
   const t = _spT(tid);
-  if(!await askConfirm(`刪除「${t.name}」？`, '整個分帳群組和裡面的帳目都會刪掉，無法復原（雲端備份裡的舊版本還在）。已經記進你記帳的那幾筆不會刪。', '刪除', '取消', 'danger')) return;
+  const shared = t.share && !t.share.gone;
+  if(!await askConfirm(`刪除「${t.name}」？`, '整個分帳群組和裡面的帳目都會刪掉，無法復原（雲端備份裡的舊版本還在）。已經記進你記帳的那幾筆不會刪。' + (shared ? '\n\n這個群組正在共享：朋友的連結也會一起失效。' : ''), '刪除', '取消', 'danger')) return;
+  if(shared){ try{ await _shPost({ action:'drop', tok:t.share.tok }); }catch(e){ toast('雲端上的分享沒刪到（連結到期後就會失效）', 3500); } }
   _SP.trips = _SP.trips.filter(x => x.id !== tid); await _spSave();
   document.getElementById('sp-tr')?.remove(); ledgerSplit();
 }

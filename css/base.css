@@ -2459,3 +2459,22 @@ html[data-layout="desktop"] #fab-wrap{
 .ev-bk-r{ display:flex; align-items:center; gap:8px; padding:6px 2px; cursor:pointer; }
 .ev-bk-r input{ width:18px; height:18px; flex:none; margin:0; }
 .ev-bk-r .ld-tx b{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ── v4.84 分帳 一起記 ── */
+.spl-shbar{ display:flex; align-items:center; gap:8px; margin:10px 0 0; padding:8px 12px; border-radius:12px; background:rgba(76,175,125,0.12); border:1px solid rgba(76,175,125,0.3); cursor:pointer; font-size:13.5px; color:var(--t0); }
+.spl-shbar > span{ flex:1; min-width:0; }
+.spl-shbar small{ display:block; font-size:11.5px; color:var(--t2); }
+.spl-shbar button{ flex:none; border:none; background:rgba(255,255,255,0.08); color:var(--t0); border-radius:9px; width:34px; height:30px; font-size:16px; cursor:pointer; }
+.spl-shbar b{ flex:none; color:var(--t2); font-size:18px; }
+.spl-shbar.ro{ background:rgba(224,160,32,0.12); border-color:rgba(224,160,32,0.35); }
+.spl-shbar.off{ background:rgba(255,255,255,0.04); border-color:var(--bd); }
+.spl-shbar.invite{ background:rgba(110,168,254,0.10); border-color:rgba(110,168,254,0.3); margin:0 0 10px; }
+.spl-steps{ margin:8px 0 10px; padding-left:22px; font-size:13.5px; line-height:1.65; color:var(--t1); }
+.spl-steps li{ margin-bottom:4px; }
+.spl-shst{ padding:10px 12px; border-radius:12px; font-size:14px; margin-bottom:10px; background:rgba(76,175,125,0.12); color:var(--t0); }
+.spl-shst.ro{ background:rgba(224,160,32,0.14); } .spl-shst.off{ background:rgba(239,122,158,0.12); }
+.spl-link{ font-size:12.5px !important; color:var(--t1) !important; margin-bottom:8px; }
+.spl-link-btn{ border:none; background:none; color:#6ea8fe; font-size:12.5px; cursor:pointer; padding:0 2px; }
+.spl-warn{ color:#e0a020; }
+.spl-log{ display:flex; gap:8px; font-size:13px; padding:6px 2px; border-bottom:1px solid var(--bd); color:var(--t0); }
+.spl-log time{ flex:none; width:78px; font-size:12px; color:var(--t2); }
