@@ -22,8 +22,8 @@ function _lnHalf(s){
   return String(s || '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
     .replace(/＄/g, '$').replace(/，/g, ',').replace(/．/g, '.').replace(/：/g, ':').replace(/／/g, '/').replace(/＊/g, '*').replace(/ /g, ' ');
 }
-const _LN_TXW = /(消費|金額|扣款|付款|支付|刷卡|交易|支出|入帳|轉帳|轉出|轉入|收款|退款|繳費|簽帳|授權|儲值|提款|實付|總計|合計|共計|應付|費用|訂單)/;
-const _LN_NEG = /(餘額|可用|額度|累計|剩餘|上限|回饋|點數|紅利|折抵|優惠|折扣|現折|滿|最高|贈|送你|現省|最低應繳|免年費|門檻|限額)/;
+const _LN_TXW = /(消費|金額|扣款|付款|支付|刷卡|交易|支出|入帳|轉帳|轉出|轉入|收款|退款|繳|帳單|簽帳|授權|儲值|提款|實付|總計|合計|共計|應付|費用|車資|訂單|charged|paid|payment|purchase|spent|transaction)/i;
+const _LN_NEG = /(餘額|可用|額度|累計|已使用|已用|目前|剩餘|上限|回饋|點數|紅利|折抵|優惠|折扣|現折|滿|最高|贈|送你|現省|最低應繳|免年費|門檻|限額)/;
 const _LN_IN  = /(入帳|轉入|收到|收款|退款|退貨|存入|薪資|薪水|撥款|入款|匯入|利息|股利|股息|配息|獎金)/g;
 const _LN_OUT = /(消費|刷卡|扣款|付款|支付|轉出|提款|繳費|簽帳|購買|支出|扣繳|儲值)/g;
 const _LN_CUR = /(NT\$|NTD|TWD|新臺幣|新台幣|台幣|臺幣|US\$|USD|JPY|日圓|日幣|\$)\s*$/;
@@ -81,8 +81,8 @@ function _lnDir(s, at){
   return gi >= 0 && go < 0 ? 'in' : 'out';
 }
 function _lnCleanM(x){
-  x = String(x || '').replace(/[「」『』【】《》"“”]/g, '').replace(/(消費|交易|付款|支付|刷卡|扣款|簽帳|使用|完成|成功).*$/, '')
-    .replace(/(NT\$|\$|新台幣|新臺幣|台幣).*$/, '').replace(/^[\d\/\-:\s.]+/, '').replace(/^(元|圓|塊|TWD|NTD)\s*/, '').replace(/^(摘要|備註|說明|附言)\s*:?\s*/, '').trim();
+  x = String(x || '').replace(/[「」『』【】《》"“”（）()]/g, '').replace(/(消費|交易|付款|支付|刷卡|扣款|簽帳|使用|完成|成功).*$/, '')
+    .replace(/(NT\$|\$|新台幣|新臺幣|台幣).*$/, '').replace(/^[\d\/\-:\s.]+/, '').replace(/^(元|圓|塊|TWD|NTD)\s*/, '').replace(/^(摘要|備註|說明|附言)\s*:?\s*/, '').replace(/^(給|至|向|到)\s*/, '').trim();
   if(x.includes('於') || x.includes('在')) x = x.split(/於|在/).pop().trim();
   if(x.length < 2 || x.length > 24 || /^[\d\s\p{P}\p{S}]+$/u.test(x) || /帳號|帳戶|\*{2,}|請|若|如有|詳情|您/.test(x)) return '';
   return x;
@@ -90,15 +90,16 @@ function _lnCleanM(x){
 function _lnMerchant(s, raw, num){
   const pats = [
     /(?:於|在)\s*([^\n,。:]{1,30}?)\s*(?:消費|刷卡|交易|付款|支付|扣款|簽帳|使用)/,
-    /(?:商店|特店|商家|店家|店名|商戶|收款方|收款人|付款對象|交易對象|消費地點|消費商店|通路)\s*(?:名稱)?\s*:\s*([^\n,。]{1,30})/,
+    /(?:商店|特店|商家|店家|店名|商戶|收款方|收款人|付款對象|交易對象|消費地點|消費商店|通路)\s*(?:名稱)?(?:\s*:\s*|\s+)([^\n,。]{1,30})/,
     /(?:付款給|付給|支付給|轉帳給|轉給|轉帳至|轉出至|匯款給)\s*([^\n,。\d]{1,20})/,
     /向\s*([^\n,。\d]{1,20}?)\s*(?:付款|支付|購買)/,
     /[「『]([^」』\n]{1,24})[」』]/,
+    /\bat\s+([^\n,.]{2,30}?)(?:\s+on\b|[,.]|$)/i,
   ];
   for(const p of pats){ const m = p.exec(s); const c = m && _lnCleanM(m[1]); if(c) return c; }
   // 通知標題本身就是店名（Google 錢包、部分支付 App）
   const t = _lnHalf(raw.title || '').trim();
-  if(t && t.length <= 20 && t !== raw.app && !/\d{3,}/.test(t) && !/銀行|通知|交易|消費|付款|支付|Pay|帳戶|信用卡|成功|完成|提醒|訊息|郵局|證券|訂單|成立|優惠|活動|出貨|到貨|帳單/i.test(t)) return t;
+  if(t && t.length <= 20 && t !== raw.app && !/\d{3,}/.test(t) && !/銀行|通知|交易|消費|付款|支付|Pay|帳戶|信用卡|成功|完成|提醒|訊息|郵局|證券|訂單|成立|優惠|活動|出貨|到貨|帳單|錢包|Wallet|MONEY/i.test(t)) return t;
   // 金額後面接的短字串（例如「付款完成 NT$120 全家便利商店」）
   if(num){
     const m = /^\s*(?:元|圓|TWD|NTD)?\s*([^\n,。!！]{2,20})/.exec(s.slice(num.i + num.len));
@@ -112,8 +113,8 @@ function _lnMerchant(s, raw, num){
 const _LN_KW = [
   ['out','food',/7-?ELEVEN|7-?11|統一超商|全家|FamilyMart|萊爾富|OK ?mart|OK超商|麥當勞|McDonald|肯德基|KFC|摩斯|MOS|漢堡王|星巴克|Starbucks|路易莎|Louisa|85度C|Cama|50嵐|清心|可不可|迷客夏|CoCo|大苑子|Uber ?Eats|foodpanda|熊貓|餐|飯|麵|咖啡|早餐|便當|小吃|飲料|茶|鍋|燒肉|壽司|披薩|Pizza|八方雲集|拉亞|美而美|吉野家|爭鮮|王品|瓦城|鼎泰豐|必勝客|達美樂/i],
   ['out','traffic',/悠遊卡|一卡通|捷運|台鐵|臺鐵|高鐵|客運|國光|統聯|Uber(?! ?Eats)|計程車|台灣大車隊|LINE TAXI|加油|中油|台塑石油|全國加油|停車|ETC|遠通|iRent|GoShare|WeMo|YouBike|機車|租車/i],
-  ['out','daily',/全聯|家樂福|Carrefour|屈臣氏|Watsons|康是美|寶雅|POYA|大創|DAISO|美廉社|小北|好市多|Costco|愛買|大潤發|生活百貨/i],
-  ['out','shop',/蝦皮|Shopee|momo|PChome|博客來|Amazon|淘寶|Uniqlo|NET|GU|ZARA|H&M|百貨|SOGO|新光三越|遠東|微風|IKEA|燦坤|全國電子|Apple|小米|露天|Yahoo購物|酷澎|Coupang/i],
+  ['out','daily',/全聯|PX ?MART|家樂福|Carrefour|屈臣氏|Watsons|康是美|寶雅|POYA|大創|DAISO|美廉社|小北|好市多|Costco|愛買|大潤發|生活百貨/i],
+  ['out','shop',/蝦皮|Shopee|momo|PChome|博客來|Amazon|淘寶|Uniqlo|NET(?![a-z])|GU(?![a-z])|ZARA|H&M|百貨|SOGO|新光三越|遠東|微風|IKEA|燦坤|全國電子|Apple|小米|露天|Yahoo購物|酷澎|Coupang/i],
   ['out','fun',/Netflix|Spotify|YouTube|Disney|KKBOX|Steam|PlayStation|Nintendo|Xbox|威秀|國賓|秀泰|電影|KTV|好樂迪|錢櫃|遊樂|門票|Google Play|App Store/i],
   ['out','phone',/中華電信|台灣大哥大|遠傳|台灣之星|亞太電信|電信|手機費|網路費/i],
   ['out','home',/台電|台灣電力|電費|水費|自來水|瓦斯|房租|管理費|租金/i],
@@ -140,8 +141,8 @@ function _lnGuessCat(cfg, learn, type, merchant, s){
 function _lnGuessAcc(cfg, learn, pkg, s){
   const vis = id => cfg.accs.some(a => a.id === id && !a.hidden);
   if(learn.pa[pkg] && vis(learn.pa[pkg])) return learn.pa[pkg];
-  const by = [['card',/信用卡|刷卡|簽帳|卡號|末四碼|末4碼|Visa|Master|JCB|美國運通/i],
-              ['epay',/LINE ?Pay|街口|全支付|悠遊付|Pi ?錢包|icash ?Pay|台灣Pay|一卡通|悠遊卡|easy ?wallet|全盈|橘子支付|Pay$/i],
+  const by = [['card',/信用卡|刷卡|簽帳|卡號|末四碼|末4碼|卡友|卡末|(?<!悠遊|一)卡\s*\*|(?<!悠遊|一)卡(交易|消費)|Visa|Master|JCB|美國運通|card ending|credit card/i],
+              ['epay',/LINE ?Pay|街口|全支付|悠遊付|Pi ?錢包|icash ?Pay|台灣Pay|一卡通|悠遊卡|easy ?wallet|全盈|橘子支付|錢包|wallet|MONEY|Pay$/i],
               ['bank',/帳戶|轉帳|轉出|轉入|ATM|提款|入帳|存款|匯款/]];
   for(const [id, re] of by) if(vis(id) && re.test(s)) return id;
   return (cfg.accs.find(a => !a.hidden) || {}).id || '';
