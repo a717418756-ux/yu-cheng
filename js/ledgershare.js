@@ -30,7 +30,7 @@ async function _shPost(body, url0, key0){
     }catch(e){ err = new Error('網路連線中斷'); continue; }
     let j = null; try{ j = JSON.parse(txt); }catch(e){}
     if(j) return j;
-    if(/accounts\.google\.com|ServiceLogin/.test(txt)) throw Object.assign(new Error('部署時「存取權」要選「任何人」'), { fatal:true });
+    if(/accounts\.google\.com|ServiceLogin/.test(txt)) throw Object.assign(new Error('部署時「誰可以存取」要選「所有人」'), { fatal:true });
     err = new Error(st && st !== 200 ? 'Google 回應 HTTP ' + st : 'Google 沒有回傳資料');
     if([400, 401, 403].includes(st)) break;
   }
@@ -166,14 +166,14 @@ function _shSetupHtml(tid){
     <ol class="spl-steps">
       <li>按下面「複製程式碼」</li>
       <li>到 <b>script.google.com</b> → 新增專案 → 把原本內容全部換成剛剛複製的 → 存檔</li>
-      <li>右上「部署」→ 新增部署 → 類型選「網頁應用程式」：執行身分「我」、存取權「<b>任何人</b>」→ 部署 → 授權</li>
+      <li>右上「部署」→ 新增部署 → 類型選「網頁應用程式」：執行身分「我」、誰可以存取「<b>所有人</b>」→ 部署 → 授權</li>
       <li>複製「網頁應用程式」網址，貼到下面，按「連線並儲存」</li>
     </ol>
     <div class="spl-acts"><button class="plan-ed-del spl-sec" onclick="_shCopyCode()">📋 複製程式碼</button><button class="plan-ed-del spl-sec" onclick="window.open('https://script.google.com/home','_blank','noopener')">開 script.google.com</button></div>
     <label class="ld-lbl">分帳共享網址</label>
     <input class="plan-ed-input" id="sh-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
     <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_shConnect('${tid}')">連線並儲存</button></div>
-    <div class="gc-dim">這支跟「雲端備份」那支是分開的：朋友就算拿到網址，也只碰得到你分享出去的分帳，碰不到你的備份和日曆。朋友打開時頁面上方會有一行 Google 加的「此應用程式由其他使用者建立」，這是正常的。</div>`;
+    <div class="gc-dim">這支跟「雲端備份」那支是分開的：朋友就算拿到網址，也只碰得到你分享出去的分帳，碰不到你的備份和日曆。朋友打開時，頁面上方會有一行 Google 加的提示，這是正常的。</div>`;
 }
 async function _shCopyCode(){
   try{

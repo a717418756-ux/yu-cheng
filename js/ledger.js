@@ -439,7 +439,7 @@ async function _ldBudgetSave(){
 async function ledgerRecur(){
   const cfg = await _ldCfg();
   _ldSheet('ld-rc', '固定收支', `
-    <div class="gc-dim">每個月到了那一天自動記一筆（那天沒開 App，下次打開會補上）。</div>
+    <div class="gc-dim">每個月到了那一天自動記一筆（沒開 App 的話，下次打開補上；31 號遇到小月記在月底）。</div>
     ${cfg.recur.length ? cfg.recur.map(r => {
       const c = r.type === 'tr' ? { icon:'⇄', name:'轉帳' } : _ldCat(cfg, r.type, r.cat);
       return `<div class="ld-row"><span class="ld-ic">${c.icon}</span><span class="ld-tx"><b>${esc(r.note || c.name)}</b><small>每月 ${r.day} 號 · ${esc(_ldAcc(cfg, r.acc).name)}${r.last ? ' · 已記到 ' + r.last : ''}</small></span>

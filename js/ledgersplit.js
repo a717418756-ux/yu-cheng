@@ -162,7 +162,7 @@ async function spTrip(tid, tab){
         + `<div class="plan-ed-actions"><button class="plan-ed-del spl-sec" onclick="_spPayAll('${t.id}')">全部記為已還</button><button class="plan-ed-save" onclick="_spShare('${t.id}')">📋 分享結算</button></div>`
       : `<div class="plan-wk-none">${c.n ? '✓ 已經結清，沒有人欠錢' : '還沒有帳目'}</div>`}
       <div class="spl-acts"><button class="plan-ed-del spl-sec" onclick="spPay('${t.id}')">🤝 記一筆還款（金額自己填）</button></div>
-      <div class="gc-dim">「還了」會記一筆還款，結餘跟著變。「提醒」會整理一段只給那個人看的訊息（要付誰、多少${t.share && !t.share.gone ? '、明細連結' : ''}，有填收款方式也會附上），可以直接傳 LINE。分享結算是給整個群組的版本。</div>`;
+      <div class="gc-dim">「還了」記一筆還款；「提醒」整理一段只給那個人的訊息（要付誰、多少${t.share && !t.share.gone ? '、明細連結' : ''}、你的收款方式），可直接傳 LINE；「分享結算」是給整個群組的。</div>`;
   } else if(_SP.tab === 'stats'){
     const rows = Object.entries(c.cat).sort((a, b) => b[1] - a[1]);
     const mx = Math.max(1, ...t.members.map(m => Math.max(c.paid[m.id] || 0, c.owed[m.id] || 0)));
@@ -444,13 +444,10 @@ async function _spExpSave(){
   if(ov._acc){ t.payAcc = t.payAcc || {}; t.payAcc[out.id] = ov._acc; }
   await _spSave();
   if(typeof _shSoon === 'function') _shSoon(t.id);
-  const fromLd = ov._pre && i < 0;
   ov.remove();
   toast((i >= 0 ? '已更新 ' : '已記下 ') + _spFmtA(out.amount, out.cur));
   spTrip(t.id, 'list');
   _spAuto(t.id);
-  // 從記帳轉過來、這個群組還沒連動記帳：問要不要連動（不然記帳裡就沒有這筆）
-  if(fromLd && !t.auto) setTimeout(() => { _spToLedger(t.id); toast('記帳裡要有這筆：設定「自動記進記帳」', 3500); }, 250);
 }
 async function _spExpDel(tid, eid){
   if(!await askConfirm('刪除這筆？', '刪掉後結餘會重算。', '刪除', '取消', 'danger')) return;
@@ -684,9 +681,9 @@ async function _spToLedger(tid){
   if(!cfg.accs.some(a => a.id === acc && !a.hidden && a.id !== _SP_ACC)) acc = (cfg.accs.find(a => !a.hidden && a.id !== _SP_ACC) || {}).id || '';
   const first = t.auto == null && !t.synced;
   const ov = _ldSheet('sp-sync', '📒 跟我的記帳連動', `
-    <div class="gc-dim">每筆支出裡「分到你身上」的金額，會變成你記帳裡的一筆支出（備註「✈️ ${esc(t.name)}｜項目」），統計、預算、活動都算得到。不會重複記。</div>
-    <label class="spl-ck"><input type="checkbox" id="sp-sy-auto"${first || t.auto ? ' checked' : ''}><span><b>自動更新</b><small>之後新增、修改、刪除、朋友記的，都自動更新到記帳，不用再按</small></span></label>
-    <label class="spl-ck"><input type="checkbox" id="sp-sy-flow"${first || t.flow ? ' checked' : ''}><span><b>帳戶餘額也對得上</b><small>我先墊的錢從帳戶扣掉、記成「🤝 分帳往來」（＝別人欠我的）；還款記成轉帳。不勾就只記我分攤的支出</small></span></label>
+    <div class="gc-dim">每筆分到你身上的金額，會記成你的一筆支出（備註「✈️ ${esc(t.name)}｜項目」），統計、預算、活動都算得到，不會重複。</div>
+    <label class="spl-ck"><input type="checkbox" id="sp-sy-auto"${first || t.auto ? ' checked' : ''}><span><b>自動更新</b><small>之後新增、修改、刪除，包括朋友記的，都自動更新到記帳</small></span></label>
+    <label class="spl-ck"><input type="checkbox" id="sp-sy-flow"${first || t.flow ? ' checked' : ''}><span><b>帳戶餘額也對得上</b><small>我先付的錢從帳戶轉到「🤝 分帳往來」，還款記成轉帳；分帳往來的餘額＝別人欠我（負的是我欠人）。不勾就只記我分攤的支出</small></span></label>
     <div class="ld-row2"><label><span>預設帳戶（我付錢、收錢用的）</span><select id="sp-sy-acc">${cfg.accs.filter(a => !a.hidden && a.id !== _SP_ACC).map(a => `<option value="${a.id}"${a.id === acc ? ' selected' : ''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
       ${t.base !== 'TWD' ? `<label><span>1 ${t.base} ＝幾台幣</span><input id="sp-sy-rate" inputmode="decimal" value="${t.twd || ''}"></label>` : ''}</div>
     ${typeof _evList === 'function' ? (() => {
