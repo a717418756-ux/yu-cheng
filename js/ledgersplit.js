@@ -138,14 +138,15 @@ async function spTrip(tid, tab){
   if(_SP.tab === 'list'){
     const L = t.exps.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
     const days = {}; L.forEach(e => (days[e.date] = days[e.date] || []).push(e));
-    inner = `${!t.share && typeof spShare === 'function' ? `<div class="spl-shbar invite" onclick="spShare('${t.id}')"><span>🔗 邀請朋友一起記<small>給一個連結，朋友不用裝 App 就能記帳、看結算</small></span><b>›</b></div>` : ''}
-      ${!t.auto && t.exps.some(e => e.kind === 'exp') ? `<div class="spl-shbar invite ld" onclick="_spToLedger('${t.id}')"><span>📒 我分攤的自動記進記帳<small>不用記兩次：這裡記的、朋友記的，我那一份自動變成記帳裡的支出</small></span><b>›</b></div>` : ''}
-      <div class="spl-acts"><button class="plan-ed-save" onclick="spExp('${t.id}')">＋ 新增支出</button><button class="plan-ed-del spl-sec" onclick="spPay('${t.id}')">🤝 記還款</button></div>
+    const tips = [!t.share && typeof spShare === 'function' ? `<button onclick="spShare('${t.id}')">🔗 邀朋友一起記</button>` : '',
+      !t.auto ? `<button onclick="_spToLedger('${t.id}')">📒 自動記進記帳</button>` : ''].join('');
+    inner = `${tips ? `<div class="spl-tips">${tips}</div>` : ''}
       ${Object.keys(days).sort().reverse().map(d => {
         const dt = _planDate(d), sum = days[d].filter(e => e.kind === 'exp').reduce((s, e) => s + _spExpU(t, e).tot, 0);
         return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth() + 1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）</span><span>${sum ? _spFmtU(sum, B) : ''}</span></div>
           ${days[d].map(e => _spRow(t, cfg, e)).join('')}</div>`;
-      }).join('') || '<div class="plan-wk-none">還沒有帳目，按「＋ 新增支出」開始</div>'}`;
+      }).join('') || '<div class="plan-wk-none">還沒有帳目，按右下「＋」開始</div>'}
+      <button class="spl-fab" onclick="spExp('${t.id}')" aria-label="新增支出">＋</button>`;
   } else if(_SP.tab === 'settle'){
     const tr = _spSettle(t, c.bal), mx = Math.max(1, ...Object.values(c.bal).map(Math.abs));
     inner = `<div class="gc-h">每個人的結餘</div>
@@ -160,6 +161,7 @@ async function spTrip(tid, tab){
           <button class="spl-done" onclick="spPay('${t.id}','${x.from}','${x.to}',${x.u})">還了</button></div>`).join('')
         + `<div class="plan-ed-actions"><button class="plan-ed-del spl-sec" onclick="_spPayAll('${t.id}')">全部記為已還</button><button class="plan-ed-save" onclick="_spShare('${t.id}')">📋 分享結算</button></div>`
       : `<div class="plan-wk-none">${c.n ? '✓ 已經結清，沒有人欠錢' : '還沒有帳目'}</div>`}
+      <div class="spl-acts"><button class="plan-ed-del spl-sec" onclick="spPay('${t.id}')">🤝 記一筆還款（金額自己填）</button></div>
       <div class="gc-dim">「還了」會記一筆還款，結餘跟著變。「提醒」會整理一段只給那個人看的訊息（要付誰、多少${t.share && !t.share.gone ? '、明細連結' : ''}，有填收款方式也會附上），可以直接傳 LINE。分享結算是給整個群組的版本。</div>`;
   } else if(_SP.tab === 'stats'){
     const rows = Object.entries(c.cat).sort((a, b) => b[1] - a[1]);
@@ -223,6 +225,7 @@ async function spTrip(tid, tab){
   }
   document.getElementById('sp-tr')._tab = _SP.tab;
 }
+const _spHow = (t, e, np) => e.mode === 'eq' ? (np === t.members.length ? '全部人平分' : np + ' 人平分') : np + ' 人' + { share:'按份數', pct:'按比例', amt:'各付各的' }[e.mode];
 function _spRow(t, cfg, e){
   if(e.kind === 'pay'){
     return `<div class="ld-row" onclick="spPay('${t.id}',null,null,null,'${e.id}')"><span class="ld-ic">🤝</span>
@@ -231,11 +234,11 @@ function _spRow(t, cfg, e){
   const k = _ldCat(cfg, 'out', e.cat), x = _spExpU(t, e);
   const who = e.payers ? Object.keys(e.payers).filter(id => +e.payers[id] > 0).map(id => _spN(t, id)).join('、') : _spN(t, e.payer);
   const np = Object.keys(x.owed).length;
-  const how = e.mode === 'eq' ? (np === t.members.length ? '全部人平分' : np + ' 人平分') : e.mode === 'share' ? np + ' 人按份數' : np + ' 人各付各的';
+  const how = _spHow(t, e, np);
   const mine = x.owed[t.me] || 0;
   return `<div class="ld-row" onclick="spExp('${t.id}','${e.id}')"><span class="ld-ic">${k.icon}</span>
     <span class="ld-tx"><b>${esc(e.title || k.name)}</b><small>${esc(who)} 付 · ${how}${e.by && e.by.g ? ' · ' + esc(_spN(t, e.by.m)) + '記' : ''}</small></span>
-    <span class="spl-amt"><b>${_spFmtA(e.amount, e.cur)}</b>${e.cur !== t.base ? `<small>≈ ${_spFmtU(x.tot, t.base)}</small>` : ''}<small>${mine ? '我 ' + _spFmtU(mine, t.base) : '我不用分'}</small></span></div>`;
+    <span class="spl-amt"><b>${_spFmtA(e.amount, e.cur)}</b><small>${e.cur !== t.base ? '≈' + _spFmtU(x.tot, t.base) + ' · ' : ''}${mine ? '我 ' + _spFmtU(mine, t.base) : '我不用分'}</small></span></div>`;
 }
 
 // ── 新增／編輯支出 ─────────────────────────────────────────
@@ -258,12 +261,14 @@ async function spExp(tid, eid, pre){
     <div class="ld-hint" id="sp-amth"></div>
     <div class="ld-ops">${['+','−','×','÷','='].map(o => `<button type="button" onmousedown="event.preventDefault()" onclick="_spOp('${o}')">${o}</button>`).join('')}</div>
     <div id="sp-ratebox"></div>
-    <div class="ld-row2"><label><span>日期</span><input type="date" id="sp-date" value="${e.date}"></label></div>
     <div id="sp-catbox"></div>
-    <div class="gc-h">誰付的</div><div id="sp-paybox"></div>
-    <div class="gc-h">分給誰</div>
-    <div class="ld-seg" id="sp-mode">${[['eq','平分'],['share','按份數'],['amt','指定金額']].map(([v, n]) => `<button class="${e.mode === v ? 'on' : ''}" data-v="${v}" onclick="_spMode('${v}')">${n}</button>`).join('')}</div>
-    <div id="sp-splitbox"></div>
+    <div class="ld-row2"><label><span>日期</span><input type="date" id="sp-date" value="${e.date}"></label></div>
+    <details class="spl-how" id="sp-how"><summary><span id="sp-howt"></span><b>改</b></summary>
+      <div class="gc-h">誰付的</div><div id="sp-paybox"></div>
+      <div class="gc-h">分給誰</div>
+      <div class="ld-seg" id="sp-mode">${[['eq','平分'],['share','份數'],['pct','比例'],['amt','金額']].filter(([v]) => v !== 'pct' || e.mode === 'pct' || !t.share || t.share.gone || t.share.sv >= 2).map(([v, n]) => `<button class="${e.mode === v ? 'on' : ''}" data-v="${v}" onclick="_spMode('${v}')">${n}</button>`).join('')}</div>
+      <div id="sp-splitbox"></div>
+    </details>
     <div class="spl-prev" id="sp-prev"></div>
     <div class="plan-ed-actions">
       ${old ? `<button class="plan-ed-del" onclick="_spExpDel('${t.id}','${old.id}')">刪除</button>` : ''}
@@ -369,7 +374,8 @@ function _spMode(v){
   const inc = Object.keys(e.parts).filter(k => e.parts[k] > 0);
   const t = _spT(_spOv()._tid), on = inc.length ? inc : t.members.map(m => m.id);
   e.parts = {};
-  t.members.forEach(m => { e.parts[m.id] = v === 'amt' ? 0 : (on.includes(m.id) ? 1 : 0); });
+  const pc = v === 'pct' ? _spAlloc(10000, on.map(id => [id, 1])) : {};
+  t.members.forEach(m => { e.parts[m.id] = v === 'amt' ? 0 : v === 'pct' ? (pc[m.id] || 0) / 100 : (on.includes(m.id) ? 1 : 0); });
   e.mode = v;
   document.querySelectorAll('#sp-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   _spRenderSplit(); _spEdPrev();
@@ -378,8 +384,8 @@ function _spRenderSplit(){
   const ov = _spOv(), e = ov._e, t = _spT(ov._tid);
   document.getElementById('sp-splitbox').innerHTML = (e.mode === 'eq'
     ? `<div class="spl-allrow"><button onclick="_spAllEq(1)">全選</button><button onclick="_spAllEq(0)">全不選</button></div>` + t.members.map(m => `<label class="spl-mr"><input type="checkbox" data-q="${m.id}"${+e.parts[m.id] > 0 ? ' checked' : ''} onchange="_spEdPrev()"><span>${esc(m.name)}</span><em data-s="${m.id}"></em></label>`).join('')
-    : t.members.map(m => `<div class="spl-mr"><span>${esc(m.name)}</span><input data-q="${m.id}" inputmode="decimal" placeholder="0" value="${+e.parts[m.id] > 0 ? e.parts[m.id] : ''}" oninput="_spEdPrev()"><small>${e.mode === 'share' ? '份' : e.cur}</small><em data-s="${m.id}"></em></div>`).join(''))
-    + (e.mode === 'share' ? '<div class="gc-dim">例如大人 2 份、小孩 1 份；不分的人留空。</div>' : e.mode === 'amt' ? '<div class="gc-dim">每個人各自花多少（例如各點各的）；不分的人留空。</div>' : '');
+    : t.members.map(m => `<div class="spl-mr"><span>${esc(m.name)}</span><input data-q="${m.id}" inputmode="decimal" placeholder="0" value="${+e.parts[m.id] > 0 ? e.parts[m.id] : ''}" oninput="_spEdPrev()"><small>${{ share:'份', pct:'%' }[e.mode] || e.cur}</small><em data-s="${m.id}"></em></div>`).join(''))
+    + (e.mode === 'eq' ? '' : `<div class="gc-dim">${{ share:'例如大人 2 份、小孩 1 份', pct:'例如 60% / 40%，加起來要 100%', amt:'每個人各自花多少（例如各點各的）' }[e.mode]}；不分的人留空。</div>`);
 }
 function _spAllEq(v){ document.querySelectorAll('#sp-splitbox [data-q]').forEach(i => { i.checked = !!v; }); _spEdPrev(); }
 // 檢查：回傳錯誤訊息（空字串＝可以存）
@@ -393,10 +399,9 @@ function _spCheck(t, e){
   }
   const ps = Object.values(e.parts).filter(v => v > 0);
   if(!ps.length) return '至少要分給一個人';
-  if(e.mode === 'amt'){
-    const s = ps.reduce((a, v) => a + v, 0);
-    if(_spCents(s) !== _spCents(e.amount)) return s < e.amount ? `還有 ${_spFmtA(e.amount - s, e.cur)} 沒分到` : `分出去的多了 ${_spFmtA(s - e.amount, e.cur)}`;
-  }
+  const s = ps.reduce((a, v) => a + v, 0);
+  if(e.mode === 'amt' && _spCents(s) !== _spCents(e.amount)) return s < e.amount ? `還有 ${_spFmtA(e.amount - s, e.cur)} 沒分到` : `分出去的多了 ${_spFmtA(s - e.amount, e.cur)}`;
+  if(e.mode === 'pct' && _spCents(s) !== 10000) return `比例加起來要 100%（現在 ${+s.toFixed(2)}%）`;
   return '';
 }
 function _spEdPrev(){
@@ -409,11 +414,14 @@ function _spEdPrev(){
     $('sp-payh').textContent = _spCents(left) === 0 ? '✓ 加起來剛好' : left > 0 ? '還差 ' + _spFmtA(left, e.cur) : '多了 ' + _spFmtA(-left, e.cur);
   }
   const err = _spCheck(t, e);
+  const np = Object.values(e.parts).filter(v => v > 0).length, pay = e.payers ? Object.keys(e.payers).filter(k => e.payers[k] > 0) : [e.payer];
+  $('sp-howt').textContent = `${pay.map(k => _spN(t, k)).join('、') || '還沒選'} 付 · ${_spHow(t, e, np)}`;
+  if(err && !/^請(輸入金額|填匯率)/.test(err)) $('sp-how').open = true;
   ov.querySelectorAll('[data-s]').forEach(x => { x.textContent = ''; });
   if(!err){
     const x = _spExpU(t, e);
     for(const [k, u] of Object.entries(x.owed)){ const el = ov.querySelector(`[data-s="${k}"]`); if(el) el.textContent = _spFmtU(u, t.base); }
-    $('sp-prev').innerHTML = (e.cur !== t.base ? `≈ ${_spFmtU(x.tot, t.base)}　` : '') + `<span class="ok">✓ 每人分到的金額如上</span>`;
+    $('sp-prev').innerHTML = (e.cur !== t.base ? `≈ ${_spFmtU(x.tot, t.base)}　` : '') + `<span class="ok">✓ ${x.owed[t.me] ? '我分 ' + _spFmtU(x.owed[t.me], t.base) : '我不用分'}</span>`;
   } else $('sp-prev').innerHTML = `<span class="warn">${esc(err)}</span>`;
 }
 async function _spExpSave(){

@@ -68,6 +68,7 @@ async function _shTripOut(t){
 function _shApply(t, r, sentPut, sentDel){
   const sh = t.share;
   ['status','exp','after','perm','join','pin','closed','rev'].forEach(k => { sh[k] = r[k]; });
+  sh.sv = r.sv || 1;                                            // 雲端程式版本（2 起才收「按比例」）
   sh.log = (r.log || []).slice(-80); sh.last = Date.now(); delete sh.err;
   sh.dirty = sh.dirty || {}; sh.dels = sh.dels || {};
   sentPut.forEach(id => delete sh.dirty[id]); sentDel.forEach(id => delete sh.dels[id]);

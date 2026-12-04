@@ -58,6 +58,7 @@ button,input,select,textarea{ font:inherit; color:inherit; }
 .mr span{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mr input[type=checkbox]{ width:20px; height:20px; margin:0; flex:none; }
 .mr input.v{ width:84px; flex:none; text-align:right; padding:6px 8px; border-radius:9px; border:1px solid var(--bd); background:var(--card); }
+.mr small{ flex:none; font-size:12px; color:var(--t2); }
 .mr em{ flex:none; min-width:70px; text-align:right; font-style:normal; font-size:12.5px; color:var(--ac); font-variant-numeric:tabular-nums; }
 .prev{ font-size:13px; margin:8px 2px; min-height:20px; }
 .warnt{ color:var(--warn); font-weight:700; }
@@ -262,7 +263,7 @@ function row(e){
   var k = catOf(e.cat), x = expU(e);
   var who = e.payers ? Object.keys(e.payers).filter(function(id){ return +e.payers[id] > 0; }).map(mName).join('、') : mName(e.payer);
   var np = Object.keys(x.owed).length;
-  var how = e.mode === 'eq' ? (np === S.d.members.length ? '全部人平分' : np + ' 人平分') : e.mode === 'share' ? np + ' 人按份數' : np + ' 人各付各的';
+  var how = e.mode === 'eq' ? (np === S.d.members.length ? '全部人平分' : np + ' 人平分') : np + ' 人' + ({ share:'按份數', pct:'按比例', amt:'各付各的' }[e.mode] || '');
   var mine = x.owed[S.me] || 0;
   return '<div class="row' + (ed ? ' tap' : '') + '"' + (ed ? ' onclick="edit(\'' + e.id + '\')"' : '') + '><span class="ic">' + esc(k.icon) + '</span>'
     + '<span class="tx"><b>' + esc(e.title || k.name) + mineTag + '</b><small>' + esc(who) + ' 付 · ' + how + (e.by && e.by.g && e.by.m !== S.me ? ' · ' + esc(mName(e.by.m)) + '記' : '') + '</small></span>'
@@ -323,7 +324,7 @@ function edit(id){
     + '<label class="lbl">日期</label><input class="inp" type="date" id="e-dt" value="' + E.date + '">'
     + '<label class="lbl">分類</label><div class="chips" id="e-cat"></div>'
     + '<div class="h">誰付的</div><div class="chips" id="e-pay"></div><div id="e-pays"></div>'
-    + '<div class="h">分給誰</div><div class="seg" id="e-mode" style="margin-top:0">' + [['eq','平分'],['share','按份數'],['amt','指定金額']].map(function(x){ return '<button class="' + (E.mode === x[0] ? 'on' : '') + '" data-v="' + x[0] + '" onclick="modeCh(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>'
+    + '<div class="h">分給誰</div><div class="seg" id="e-mode" style="margin-top:0">' + [['eq','平分'],['share','份數'],['pct','比例'],['amt','金額']].map(function(x){ return '<button class="' + (E.mode === x[0] ? 'on' : '') + '" data-v="' + x[0] + '" onclick="modeCh(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>'
     + '<div id="e-sp"></div><div class="prev" id="e-pv"></div>'
     + '<div class="acts">' + (old ? '<button class="btn del" onclick="delGo(\'' + old.id + '\')">刪除</button>' : '') + '<button class="btn" id="e-go" onclick="saveGo()">儲存</button></div>');
   rRate(); rCats(); rPay(); rSplit(); prev();
@@ -364,7 +365,8 @@ function modeCh(v){
   readE(); if(E.mode === v) return;
   var M = S.d.members, inc = Object.keys(E.parts).filter(function(k){ return E.parts[k] > 0; });
   if(!inc.length) inc = M.map(function(m){ return m.id; });
-  E.parts = {}; M.forEach(function(m){ E.parts[m.id] = v === 'amt' ? 0 : (inc.indexOf(m.id) >= 0 ? 1 : 0); });
+  var pc = v === 'pct' ? alloc(10000, inc.map(function(id){ return [id, 1]; })) : {};
+  E.parts = {}; M.forEach(function(m){ E.parts[m.id] = v === 'amt' ? 0 : v === 'pct' ? (pc[m.id] || 0) / 100 : (inc.indexOf(m.id) >= 0 ? 1 : 0); });
   E.mode = v;
   [].forEach.call(document.querySelectorAll('#e-mode button'), function(b){ b.className = b.getAttribute('data-v') === v ? 'on' : ''; });
   rSplit(); prev();
@@ -373,8 +375,8 @@ function rSplit(){
   var M = S.d.members;
   $('e-sp').innerHTML = E.mode === 'eq'
     ? M.map(function(m){ return '<label class="mr"><input type="checkbox" data-q="' + m.id + '"' + (+E.parts[m.id] > 0 ? ' checked' : '') + ' onchange="prev()"><span>' + esc(m.name) + '</span><em data-s="' + m.id + '"></em></label>'; }).join('')
-    : M.map(function(m){ return '<div class="mr"><span>' + esc(m.name) + '</span><input class="v" data-q="' + m.id + '" inputmode="decimal" placeholder="0" value="' + (+E.parts[m.id] > 0 ? E.parts[m.id] : '') + '" oninput="prev()"><em data-s="' + m.id + '"></em></div>'; }).join('')
-      + '<div class="dim">' + (E.mode === 'share' ? '例如大人 2 份、小孩 1 份；不分的人留空。' : '每個人各自花多少；不分的人留空。') + '</div>';
+    : M.map(function(m){ return '<div class="mr"><span>' + esc(m.name) + '</span><input class="v" data-q="' + m.id + '" inputmode="decimal" placeholder="0" value="' + (+E.parts[m.id] > 0 ? E.parts[m.id] : '') + '" oninput="prev()">' + (E.mode === 'pct' ? '<small>%</small>' : '') + '<em data-s="' + m.id + '"></em></div>'; }).join('')
+      + '<div class="dim">' + ({ share:'例如大人 2 份、小孩 1 份', pct:'例如 60% / 40%，加起來要 100%', amt:'每個人各自花多少' }[E.mode]) + '；不分的人留空。</div>';
 }
 function check(e){
   var B = S.d.base;
@@ -387,10 +389,9 @@ function check(e){
   }
   var ps = Object.keys(e.parts).map(function(k){ return e.parts[k]; }).filter(function(v){ return v > 0; });
   if(!ps.length) return '至少要分給一個人';
-  if(e.mode === 'amt'){
-    var t = ps.reduce(function(a, v){ return a + v; }, 0);
-    if(cents(t) !== cents(e.amount)) return t < e.amount ? '還有 ' + fmtA(e.amount - t, e.cur) + ' 沒分到' : '分出去的多了 ' + fmtA(t - e.amount, e.cur);
-  }
+  var t = ps.reduce(function(a, v){ return a + v; }, 0);
+  if(e.mode === 'amt' && cents(t) !== cents(e.amount)) return t < e.amount ? '還有 ' + fmtA(e.amount - t, e.cur) + ' 沒分到' : '分出去的多了 ' + fmtA(t - e.amount, e.cur);
+  if(e.mode === 'pct' && cents(t) !== 10000) return '比例加起來要 100%（現在 ' + (+t.toFixed(2)) + '%）';
   return '';
 }
 function prev(){
