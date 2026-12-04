@@ -1,6 +1,6 @@
 # Y.C. 多功能專用平台
 
-> 警察特考備考 PWA｜版本 **4.90.0**
+> 警察特考備考 PWA｜版本 **4.91.0**
 > 離線可用．資料存本機
 
 ---
@@ -21,6 +21,8 @@
 
 > **v4.74.0：記憶庫＋考古題排名合併成「考點記憶庫」**（考試區、更多選單；舊的考古題排名頁導到這裡）。上方考試別：**警大二技／警佐班（佐二類）／警正升官等**；選了考試只列題庫裡這個考試真的有題目的科目（二技：警察法規、憲法法學緒論、刑法與刑事訴訟法、警察勤務、期限時效、國文、英文；警佐班：前五科；升官等：前五科＋行政法。國文、英文只有二技預測資料包有題型分析，其他考試沒有資料就不列）。每科的分頁＝考點排名（`predict.js`：⚖ 法條排名、📚 法規、🎯 考試範圍、🧩 題型、📌 考點、📈 趨勢；後三者是 11/5 預測資料包，只有二技、警佐班）＋記憶庫（🌳 法條樹…🆕 修法；刑法與刑事訴訟法分刑法、刑訴兩份記憶樹，上方切換；行政法沒有記憶樹）。法條排名、🔥、篇章練習都依所選考試。
 > **v4.75.0 警察法規三考覆核**（官方範圍：二技 115 學年度簡章＝警察法、警械條例、職權法、社維法、集遊法及相關命令；107 學年度是警察法、職權法、行政執行法、社維法、警械條例；警佐班＝警察法、社維法、警械條例、職權法；警正升官等＝再加行政執行法、槍砲條例、集遊法）：題庫逐年顯示二技 108 年起不考行政執行法、加考集遊法，所以 105–107 年只引用行政執行法（沒有現行範圍法律或其相關命令）的 20 題＝舊範圍（`memory.js` `kdOldScope`），預設不算進二技的法條排名、🔥、篇章練習、考試範圍，畫面上可切「包含」（localStorage `kd_inc_old`）。🎯 考試範圍新增「🔗 警察法延伸考點」：範圍外題目裡引用警察人員人事條例、警察教育條例、行政程序法、國家賠償法、憲法的，分類列出可直接練（`predict.js` `_EXT`）；考試範圍預設只看所選考試的歷屆題，換考試自動換成該考試的公告範圍。完整分析見「警察法規三考覆核」報告頁。
+> **v4.91.0 記憶庫命題趨勢**：`data/memory/police.json`（p11）、`constitution.json`（k10）、`_extras.json`（criminal／procedure／duty 的 c91）新增「警佐班 111–115 命題趨勢」章，每個節點開頭寫本題庫警佐班題數與期數；法規庫沒有全文的作業規定、毒品分級、憲判內容標「待核對」；以雲端備份重建 `_tested.json` 與 `*.min.json`，新章節點全部保留。
+
 > **v4.90.0 介面第一輪**：`base.css` 小圖示按鈕（`.hd-btn .plan-arw .planner-edit .ld-x .shx .qabn` 等）用 `::before` 往外加大可點範圍，外觀不變；`app.js` `_foldHints`（MutationObserver）把 60 字以上、裡面沒有按鈕輸入框的 `.gc-dim .mem-intro .fit-source-note` 收成一行 ⓘ，點一下展開；`utils.js` `ico(name)` 線條圖示，固定按鈕改用。底部導覽列排法另外討論（docs/底部導覽示意_2026-12-04.html）。
 > **v4.89.0 功能對照補強**（依 docs/功能對照分析_2026-12-04.md）：`settings.js` `cloudAutoBackup`（20 小時最多一次；要有同步錨點、裝置已命名、雲端支援 info/history、雲端仍是這台上次同步的、本機題目法條作答不比雲端少、有變動或超過 3 天；共用 `_cloudBuild`；`_backupSettings` 不帶 `sp_ph_*`）；新 `js/cards.js` 單字本（englishVocab、教材選字加入、MyMemory 查意思）＋卡片複習（`ycCardNext/ycCardPreview/ycCardDue`，記憶庫閃卡 `memCardsDue/memRateCard`）；`db.js` `reviewCap/reviewLeft` 每天複習上限、`reviewRescore` 很簡單→Rating.Easy；`quiz.js` 頑固題（錯 ≥4）提示、作答歷史、申論 25 分鐘建議；`data.js` `studyStreak`、首頁徽章；`stats.js` `_renderForecast`、`_mkSpark`；`lawread.js` `_revIndex` 反查引用；`books.js` `booksStats`；`media.js` 播放清單；`youtube.js` 稍後觀看；`fitness.js` `_fitGoalTrend`；`plan.js` `_bindPlanDrag`（只限單日事件，15 分鐘一格）；`dtask.js` `_dtaskGrid`；`ledger.js` `ledgerCal`、`_ldCardHtml`（帳戶 `bill`／`pay`）；`ledgersplit.js` 收據照片；`ledgernotif.js` `_lnRules`；`plansearch.js` `gsOpen` 全部搜尋。
 >   新設定 key：`yc_auto_bk`（localStorage，自動備份狀態）、`review_cap`（localStorage，每天複習上限）、`cards_log`（每天卡片張數）、`books_goal`、`media_lists`、`yt_later`、`fit_goals`、`sp_ph_<帳目id>`（收據照片，只存本機、不進雲端備份）；`ledger_cfg.accs[].bill/pay`；`at.rv`（複習模式作答）、`at.confidence='easy'`。
