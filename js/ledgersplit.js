@@ -326,23 +326,21 @@ function _spEdCur(){
   const t = _spT(_spOv()._tid);
   e.rate = e.cur === t.base ? 1 : (t.rates[e.cur] || '');
   _spRenderRate(); _spEdPrev();
+  if(e.cur !== t.base && !(e.rate > 0)) _spFetchRate(true);   // 第一次用這個幣別：自動查即時匯率
 }
 function _spRenderRate(){
   const ov = _spOv(), e = ov._e, t = _spT(ov._tid), box = document.getElementById('sp-ratebox');
   box.innerHTML = e.cur === t.base ? '' : `<div class="spl-rate">1 ${e.cur} = <input id="sp-rate" inputmode="decimal" value="${isNaN(e.rate) ? '' : e.rate}" placeholder="匯率" oninput="_spEdPrev()"> ${t.base}
     <button type="button" onclick="_spFetchRate()">查今天匯率</button></div>`;
 }
-async function _spFetchRate(){
+async function _spFetchRate(auto){
   const ov = _spOv(); if(!ov) return;
-  const e = _spEdRead(), t = _spT(ov._tid);
-  try{
-    const r = await fetch('https://open.er-api.com/v6/latest/' + encodeURIComponent(e.cur), { cache:'no-store' });
-    const j = await r.json(), v = j && j.rates && j.rates[t.base];
-    if(!(v > 0)) throw 0;
-    const x = +v.toPrecision(5);
-    document.getElementById('sp-rate').value = x; _spEdPrev();
-    toast(`參考匯率 1 ${e.cur} = ${x} ${t.base}，可以自己改`, 3500);
-  }catch(err){ toast('查不到匯率（要有網路），請自己輸入'); }
+  const e = _spEdRead(), t = _spT(ov._tid), x = await fxRate(e.cur, t.base), i = document.getElementById('sp-rate');
+  if(!i || _spOv() !== ov || document.getElementById('sp-cur').value !== e.cur) return;
+  if(!x){ toast('查不到匯率（要有網路），請自己輸入'); return; }
+  if(auto && i.value) return;
+  i.value = x.r; _spEdPrev();
+  toast(`${x.d === today() ? '今天的' : x.d.slice(5).replace('-', '/') + ' 的'}參考匯率 1 ${e.cur} = ${x.r} ${t.base}，可以自己改`, 3500);
 }
 async function _spRenderCats(){
   const ov = _spOv(); if(!ov) return;
@@ -640,13 +638,10 @@ async function _spLedger(t){
         note:(tag + (e.from === t.me ? '我還給 ' + _spN(t, e.to) : _spN(t, e.from) + ' 還我')).slice(0, 80) };
     }
   }
-  // 讀全部月份，拿掉這個群組舊的那幾筆，再放新的（舊的 id、分類、帳戶沿用）
-  const rows = (await da('settings')).filter(r => /^ledger_\d{4}-\d{2}$/.test(r.key) && Array.isArray(r.value));
-  const months = {}, olds = {}, dirty = new Set();
-  rows.forEach(r => {
-    const mk = r.key.slice(7);
-    months[mk] = r.value.filter(x => { if(x.sp && x.sp.startsWith(pre)){ olds[x.sp] = x; dirty.add(mk); return false; } return true; });
-  });
+  // 找出這個群組舊的那幾筆（舊的 id、分類、帳戶、活動沿用）
+  const olds = {}, dirty = new Set(), adds = {};
+  (await da('settings')).forEach(r => { if(/^ledger_\d{4}-\d{2}$/.test(r.key) && Array.isArray(r.value))
+    r.value.forEach(x => { if(x.sp && x.sp.startsWith(pre)){ olds[x.sp] = x; dirty.add(r.key.slice(7)); } }); });
   let add = 0, upd = 0;
   for(const [sp, w] of Object.entries(want)){
     const o = olds[sp], mk = w.date.slice(0, 7);
@@ -654,21 +649,23 @@ async function _spLedger(t){
     if(w.type === 'out'){
       const acc = w.acc || real(o && o.type === 'out' && o.acc) || acc0;
       tx = { ...(o || {}), type:'out', cat:o && o.type === 'out' ? o.cat : w.cat, acc, acc2:'' };
-      if(ev) tx.ev = ev; else delete tx.ev;
+      if(ev) tx.ev = ev;               // 群組沒指定活動：保留你在記帳裡自己歸的
     } else {
       const oReal = o && o.type === 'tr' ? real(o.acc === _SP_ACC ? o.acc2 : o.acc) : '';
       const r = w.real || oReal || acc0;
       tx = { ...(o || {}), type:'tr', cat:'', acc:w.toSplit ? r : _SP_ACC, acc2:w.toSplit ? _SP_ACC : r };
       delete tx.ev;
     }
+    delete tx.fx;
     Object.assign(tx, { id:o ? o.id : 't' + Date.now() + Math.random().toString(36).slice(2, 6), date:w.date, amount:w.amount, note:w.note, at:o ? o.at : Date.now(), sp });
     if(!o) add++;
     else if(['type', 'date', 'amount', 'note', 'acc', 'acc2', 'cat', 'ev'].some(f => (o[f] || '') !== (tx[f] || ''))) upd++;
     delete olds[sp];
-    (months[mk] = months[mk] || []).push(tx); dirty.add(mk);
+    (adds[mk] = adds[mk] || []).push(tx); dirty.add(mk);
   }
   const del = Object.keys(olds).length;
-  if(add + upd + del) for(const mk of dirty) await _ldSaveMonth(mk, months[mk] || []);
+  // 寫之前重讀那個月（這段時間你剛好記了別的帳也不會被蓋掉）
+  if(add + upd + del) for(const mk of dirty) await _ldSaveMonth(mk, (await _ldMonth(mk)).filter(x => !(x.sp && x.sp.startsWith(pre))).concat(adds[mk] || []));
   t.synced = Date.now(); await _spSave();
   return { add, upd, del };
 }
@@ -714,6 +711,8 @@ async function _spSyncGo(tid){
     const ne = { id:'v' + Date.now().toString(36), at:Date.now(), name:t.name.slice(0, 24), icon:'✈️', from:ds[0] || today(), to:ds[ds.length - 1] || today(), budget:0, auto:false, done:false };
     _evList(cfg).push(ne); await _ldSaveCfg(); ev = ne.id;
   }
+  // 換了群組的活動：之前自動歸到舊活動的那幾筆先拿掉
+  if(t.ev && t.ev !== ev && typeof _evRetag === 'function') await _evRetag(x => x.sp && x.sp.startsWith(t.id + ':') && x.ev === t.ev, null);
   t.ev = ev;
   const r = await _spLedger(t);
   $('sp-sync')?.remove();

@@ -52,6 +52,23 @@ function _ldEval(s){
   try{ const v = Function('"use strict";return (' + s + ')')(); return isFinite(v) ? Math.round(v * 100) / 100 : NaN; }catch(e){ return NaN; }
 }
 
+// 即時匯率（open.er-api.com，免金鑰、每天更新）：同一天同幣別只查一次；沒網路就用上次查到的。回傳 { r, d:查到的日期 }
+async function fxRate(from, to){
+  if(from === to) return { r:1, d:today() };
+  const k = 'yc_fx_' + from; let c = null;
+  try{ c = JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){}
+  if(!c || c.d !== today()){
+    try{
+      const j = await (await fetch('https://open.er-api.com/v6/latest/' + encodeURIComponent(from), { cache:'no-store' })).json();
+      if(j && j.rates){ c = { d:today(), r:j.rates }; try{ localStorage.setItem(k, JSON.stringify(c)); }catch(e){} }
+    }catch(e){}
+  }
+  const v = c && c.r && c.r[to];
+  return v > 0 ? { r:+v.toPrecision(5), d:c.d } : null;
+}
+const _ldCurs = () => typeof _SP_CUR !== 'undefined' ? _SP_CUR.map(c => c[0]) : ['TWD'];
+const _ldFxTxt = fx => typeof _spFmtA === 'function' ? _spFmtA(fx.a, fx.c) : fx.c + ' ' + fx.a;
+
 // 固定收支：到了那天自動記一筆（漏開 App 的月份也補上）
 //   同時重畫兩次（連續翻月份）時只跑一份，不然兩邊都以為還沒記，會記兩筆
 let _ldRecurP = null;
@@ -158,7 +175,7 @@ function _ldRow(cfg, t){
   const acc = tr ? _ldAcc(cfg, t.acc).name + ' → ' + _ldAcc(cfg, t.acc2).name : _ldAcc(cfg, t.acc).name;
   return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
     <span class="ld-ic">${c.icon}</span>
-    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}${t.sp ? ' <small>✈️</small>' : ''}${t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev) ? ` <small class="ev-tag">${_evGet(cfg, t.ev).icon} ${esc(_evGet(cfg, t.ev).name)}</small>` : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}</small></span>
+    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}${t.sp ? ' <small>✈️</small>' : ''}${t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev) ? ` <small class="ev-tag">${_evGet(cfg, t.ev).icon} ${esc(_evGet(cfg, t.ev).name)}</small>` : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}${t.fx ? ' · ' + esc(_ldFxTxt(t.fx)) : ''}</small></span>
     <span class="ld-amt ${t.type}">${t.type === 'out' ? '−' : t.type === 'in' ? '+' : ''}${_ldMoney(t.amount)}</span></div>`;
 }
 function ledgerMonth(n){ _LD.month = n ? _ldShift(_LD.month || _ldMk(), n) : _ldMk(); renderLedger(); }
@@ -188,13 +205,18 @@ async function _ldEditor(t, preset){
   const ev0 = !isNew ? (t.ev || '') : preset.ev || (typeof _evAuto === 'function' ? (_evAuto(cfg, def.date) || {}).id || '' : '');
   // 上次用的帳戶
   if(isNew){ try{ const la = localStorage.getItem('yc_ld_lastacc'); if(la && cfg.accs.some(a => a.id === la && !a.hidden)) def.acc = la; }catch(e){} }
+  // 幣別：編輯沿用原本的；新的一筆 12 小時內用過外幣就沿用（出國連續記），不然台幣
+  let cur0 = def.fx ? def.fx.c : 'TWD';
+  if(isNew){ try{ const c = JSON.parse(localStorage.getItem('yc_ld_cur') || 'null'); if(c && Date.now() - c.at < 432e5 && _ldCurs().includes(c.c)) cur0 = c.c; }catch(e){} }
   const ov = _ldSheet('ld-ed', isNew ? '記一筆' : '編輯', `
     ${!isNew && t.sp ? '<div id="ld-spnote"></div>' : ''}
     <div class="ld-seg" id="ld-type">${[['out','支出'],['in','收入'],['tr','轉帳']].map(([v,n]) => `<button class="${def.type===v?'on':''}" data-v="${v}" onclick="_ldType('${v}')">${n}</button>`).join('')}</div>
     <div class="ld-amtbox"><span id="ld-sign">${def.type==='in'?'+':def.type==='out'?'−':'⇄'}</span>
-      <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.amount}" autocomplete="off" oninput="_ldAmtHint()">
+      <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.fx ? def.fx.a : def.amount}" autocomplete="off" oninput="_ldAmtHint()">
+      <select id="ld-cur" class="spl-cur" onchange="_ldCur()" aria-label="幣別">${_ldCurs().map(c => `<option${c === cur0 ? ' selected' : ''}>${c}</option>`).join('')}</select>
     </div>
     <div class="ld-hint" id="ld-amth">可以打算式，例如 120+35</div>
+    <div id="ld-fx"></div>
     <div class="ld-ops">${['+','−','×','÷','='].map(o => `<button type="button" onmousedown="event.preventDefault()" onclick="_ldOp('${o}')">${o}</button>`).join('')}</div>
     <div id="ld-catbox"></div>
     <div class="ld-row2">
@@ -211,7 +233,7 @@ async function _ldEditor(t, preset){
       <button class="plan-ed-save" onclick="_ldSave(false)">儲存</button>
     </div>`);
   ov._t = t; ov._type = def.type; ov._cat = def.cat; ov._ev = ev0; ov._evTouched = !!(preset && preset.ev);
-  _ldRenderCats();
+  _ldRenderCats(); _ldCur(def.fx && def.fx.r);
   if(typeof _evEdBox === 'function') _evEdBox();
   if(isNew && typeof _spLdBtn === 'function') _spLdBtn();                 // ✈️ 這筆要跟朋友分
   if(!isNew && t.sp && typeof _spLdNote === 'function') _spLdNote(t.sp).then(h => { const b = document.getElementById('ld-spnote'); if(b) b.innerHTML = h; });
@@ -230,8 +252,23 @@ function _ldOp(o){
 function _ldAmtHint(){
   const s = document.getElementById('ld-amt').value, h = document.getElementById('ld-amth');
   if(!h) return;
-  const v = _ldEval(s);
-  h.textContent = /[+\-*/×÷]/.test(s.replace(/^-/, '')) ? (isNaN(v) ? '算式看不懂' : '＝ ' + _ldMoney(v)) : '可以打算式，例如 120+35';
+  const v = _ldEval(s), calc = /[+\-*/×÷]/.test(s.replace(/^-/, '')), r = _ldFxR();
+  h.textContent = r ? (v > 0 ? (calc ? '＝ ' + _ldMoney(v) + '，' : '') + '≈ 台幣 ' + _ldMoney(Math.round(v * r)) : '輸入外幣金額，會換成台幣記')
+    : calc ? (isNaN(v) ? '算式看不懂' : '＝ ' + _ldMoney(v)) : '可以打算式，例如 120+35';
+}
+// 外幣：選了不是台幣，就查即時匯率（可以自己改），存的時候換成台幣，原本的外幣金額留在 tx.fx
+const _ldFxR = () => { const c = document.getElementById('ld-cur'), i = document.getElementById('ld-rate'); return c && c.value !== 'TWD' && i && +i.value > 0 ? +i.value : 0; };
+async function _ldCur(rate){
+  const c = document.getElementById('ld-cur')?.value, box = document.getElementById('ld-fx'); if(!box) return;
+  if(!c || c === 'TWD'){ box.innerHTML = ''; _ldAmtHint(); return; }
+  box.innerHTML = `<div class="spl-rate">1 ${c} = <input id="ld-rate" inputmode="decimal" value="${rate || ''}" placeholder="匯率" oninput="_ldAmtHint()"> 台幣 <small id="ld-fxd">${rate ? '' : '查匯率中…'}</small></div>`;
+  _ldAmtHint();
+  if(rate) return;
+  const x = await fxRate(c, 'TWD'), i = document.getElementById('ld-rate'), d = document.getElementById('ld-fxd');
+  if(!i || document.getElementById('ld-cur').value !== c) return;
+  if(x && !i.value) i.value = x.r;
+  if(d) d.textContent = x ? (x.d === today() ? '今天的參考匯率' : x.d.slice(5).replace('-', '/') + ' 的匯率（沒網路）') : '查不到，請自己填';
+  _ldAmtHint();
 }
 async function _ldRenderCats(){
   const ov = document.getElementById('ld-ed'); if(!ov) return;
@@ -254,8 +291,14 @@ function _ldType(v){
 }
 async function _ldSave(again){
   const ov = document.getElementById('ld-ed'); if(!ov) return;
-  const amount = _ldEval(document.getElementById('ld-amt').value);
+  let amount = _ldEval(document.getElementById('ld-amt').value), fx = null;
   if(!(amount > 0)){ toast('請輸入金額（大於 0）'); return; }
+  const cur = document.getElementById('ld-cur').value;
+  if(cur !== 'TWD'){
+    const r = _ldFxR(); if(!r){ toast(`請填匯率：1 ${cur} 是多少台幣`); return; }
+    fx = { c:cur, a:amount, r }; amount = Math.round(amount * r);
+    if(!(amount > 0)){ toast('換成台幣不到 1 元'); return; }
+  }
   const type = ov._type, date = document.getElementById('ld-date').value || today();
   const acc = document.getElementById('ld-acc').value, acc2 = type === 'tr' ? document.getElementById('ld-acc2').value : '';
   if(type === 'tr' && acc === acc2){ toast('轉出、轉入是同一個帳戶'); return; }
@@ -265,6 +308,7 @@ async function _ldSave(again){
   if(type !== 'tr' && !cat){ const cfg = await _ldCfg(); cat = (cfg.cats[type].find(c => !c.hidden) || {}).id || ''; }
   const t = { ...(old || {}), id:old ? old.id : 't' + Date.now(), date, type, amount, cat, acc, acc2, note, at:old ? old.at : Date.now() };
   if(type !== 'tr' && ov._ev) t.ev = ov._ev; else delete t.ev;
+  if(fx) t.fx = fx; else delete t.fx;
   if(old && old.date.slice(0,7) !== date.slice(0,7)){
     const L = await _ldMonth(old.date.slice(0,7)); await _ldSaveMonth(old.date.slice(0,7), L.filter(x => x.id !== old.id));
   }
@@ -272,12 +316,12 @@ async function _ldSave(again){
   const i = L.findIndex(x => x.id === t.id);
   if(i >= 0) L[i] = t; else L.push(t);
   await _ldSaveMonth(date.slice(0,7), L);
-  try{ localStorage.setItem('yc_ld_lastacc', acc); }catch(e){}
+  try{ localStorage.setItem('yc_ld_lastacc', acc); localStorage.setItem('yc_ld_cur', JSON.stringify({ c:cur, at:Date.now() })); }catch(e){}
   _LD.month = date.slice(0,7);
   await _ldBudgetWarn(t);
   if(again){
     document.getElementById('ld-amt').value = ''; document.getElementById('ld-note').value = ''; _ldAmtHint();
-    toast('已記下 ✓ ' + _ldMoney(amount));
+    toast('已記下 ✓ ' + _ldMoney(amount) + (fx ? `（${_ldFxTxt(fx)}）` : ''));
     document.getElementById('ld-amt').focus();
   } else ov.remove();
   renderLedger();
@@ -496,8 +540,8 @@ async function ledgerExport(){
   if(!all.length){ toast('還沒有記帳資料'); return; }
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const evName = id => { const e = id && typeof _evGet === 'function' ? _evGet(cfg, id) : null; return e ? e.name : ''; };
-  const rows = [['日期','類型','金額','分類','帳戶','轉入帳戶','備註','活動']].concat(all.map(t => [t.date, t.type === 'out' ? '支出' : t.type === 'in' ? '收入' : '轉帳', t.amount,
-    t.type === 'tr' ? '' : _ldCat(cfg, t.type, t.cat).name, _ldAcc(cfg, t.acc).name, t.type === 'tr' ? _ldAcc(cfg, t.acc2).name : '', t.note || '', evName(t.ev)]));
+  const rows = [['日期','類型','金額','分類','帳戶','轉入帳戶','備註','活動','外幣']].concat(all.map(t => [t.date, t.type === 'out' ? '支出' : t.type === 'in' ? '收入' : '轉帳', t.amount,
+    t.type === 'tr' ? '' : _ldCat(cfg, t.type, t.cat).name, _ldAcc(cfg, t.acc).name, t.type === 'tr' ? _ldAcc(cfg, t.acc2).name : '', t.note || '', evName(t.ev), t.fx ? `${t.fx.c} ${t.fx.a} @${t.fx.r}` : '']));
   dl('﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), '記帳_' + today() + '.csv', 'text/csv');
   toast('已匯出 ' + all.length + ' 筆');
 }
