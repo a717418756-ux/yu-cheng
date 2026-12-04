@@ -813,4 +813,23 @@ const App = {
 window.App = App;
 Object.assign(window, App);
 
+// v4.90 長的灰色說明收成一行「ⓘ …」，點一下展開／收起（有按鈕、輸入框、連結的不收，避免藏住操作）
+const _FOLD_SEL = '.gc-dim, .mem-intro, .fit-source-note';
+let _foldQ = 0;
+function _foldHints(){
+  _foldQ = 0;
+  document.querySelectorAll(_FOLD_SEL).forEach(e => {
+    if(e.dataset.ifold || e.tagName === 'DETAILS') return;
+    e.dataset.ifold = 1;
+    if(e.textContent.trim().length < 60 || e.querySelector('button,input,select,textarea,a,details')) return;
+    // 有上下內距的框：收起時內距併進行高，第二行才不會從下面露出來
+    const cs = getComputedStyle(e), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.6;
+    e.style.setProperty('--fh', lh + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 'px');
+    e.classList.add('ifold');
+  });
+}
+document.addEventListener('click', e => { const f = e.target.closest('.ifold'); if(f) f.classList.toggle('open'); });
+new MutationObserver(() => { if(!_foldQ) _foldQ = setTimeout(_foldHints, 60); }).observe(document.body, { childList:true, subtree:true });
+_foldHints();
+
 })();

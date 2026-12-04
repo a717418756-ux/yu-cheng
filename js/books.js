@@ -224,7 +224,7 @@ function _mkRecentSection(books){
       <div class="shelf-hero-prog"><i style="width:${pct}%"></i></div>
       <div class="shelf-hero-meta">${pct ? '已讀 ' + pct + '%' : '還沒開始'}${first.lastRead ? '　·　' + _bookAgo(first.lastRead) : ''}${_booksTodaySec() >= 60 ? '　·　今天讀了 ' + Math.round(_booksTodaySec() / 60) + ' 分鐘' : ''}</div>
       <button class="shelf-hero-btn" onclick="openBookReader(${+first.id})">${pct ? '接著讀' : '開始閱讀'}</button>
-      <button class="shelf-stat-btn" onclick="booksStats()">📊 閱讀統計</button>
+      <button class="shelf-stat-btn" onclick="booksStats()">${ico('chart')} 閱讀統計</button>
     </div>`;
   _bookCoverInto(hero.querySelector('.shelf-hero-cover'), first);
   wrap.appendChild(hero);

@@ -2607,3 +2607,17 @@ mark.eng-vw{background:rgba(212,164,56,.28);color:inherit;border-radius:3px;padd
 .gs-it{ padding:7px 6px 7px 22px; cursor:pointer; }
 .gs-it b{ display:block; font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .gs-it small{ font-size:11px; color:var(--t2); }
+
+/* ════ v4.90 觸控範圍：小圖示按鈕外觀不變，可點範圍往外加大（約 44px） ════ */
+.hd-btn, .dtask-sync-btn, .gc-badge, .plan-arw, .planner-edit, .search-help-btn, .plan-seg-b,
+.ld-x, .shx, .yt-x, .qabn, .ss-btn{ position:relative; }
+.hd-btn::before, .dtask-sync-btn::before, .gc-badge::before, .plan-arw::before, .planner-edit::before, .search-help-btn::before,
+.ld-x::before, .shx::before, .yt-x::before, .qabn::before, .ss-btn::before, .gs-btn::before{ content:''; position:absolute; inset:-7px; }
+.plan-seg-b::before{ content:''; position:absolute; inset:-8px 0; }
+.ifold{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; overflow:hidden; cursor:pointer; }
+.ifold::before{ content:'ⓘ '; color:#6ea8fe; font-weight:700; }
+.ifold.open{ display:block; -webkit-line-clamp:unset; }
+.ifold:not(.open){ padding-top:0 !important; padding-bottom:0 !important; line-height:var(--fh) !important; }
+.ico{ width:1.15em; height:1.15em; vertical-align:-0.2em; flex:none; }
+.gs-btn{ color:var(--t1); display:flex; align-items:center; justify-content:center; }
+.gs-btn .ico{ width:18px; height:18px; }

@@ -141,8 +141,8 @@ async function renderHomeCta(reviewDue, dangerQ, estMin){
       <span class="hcta-t">▶ 加強複習</span><span class="hcta-s">今日沒有到期題・練收藏與錯題</span></button>`;
   }
   el.innerHTML = main + `<div class="hcta-quick">
-      <button class="hcta-q" onclick="startMockExam()">⏱️ 限時模擬考</button>
-      <button class="hcta-q" onclick="openLawSearch()">🔍 法規搜尋</button></div>`;
+      <button class="hcta-q" onclick="startMockExam()">${ico('timer')} 限時模擬考</button>
+      <button class="hcta-q" onclick="openLawSearch()">${ico('search')} 法規搜尋</button></div>`;
 }
 // 法規搜尋捷徑：到資料庫並把游標放進搜尋框
 function openLawSearch(){

@@ -147,11 +147,11 @@ async function renderLedger(){
     <div id="ln-bar"></div>
     <div class="ld-tools">
       <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
-      <button onclick="ledgerStats()">📊 統計</button>
-      <button class="${_LD.cal ? 'on' : ''}" onclick="ledgerCal()">📅 日曆</button>
-      <button onclick="ledgerSplit()">✈️ 分帳</button>
-      <button onclick="ledgerEvents()">🏷️ 活動</button>
-      <button onclick="ledgerMore()">⋯ 更多</button>
+      <button onclick="ledgerStats()">${ico('chart')} 統計</button>
+      <button class="${_LD.cal ? 'on' : ''}" onclick="ledgerCal()">${ico('calendar')} 日曆</button>
+      <button onclick="ledgerSplit()">${ico('users')} 分帳</button>
+      <button onclick="ledgerEvents()">${ico('tag')} 活動</button>
+      <button onclick="ledgerMore()">${ico('more')} 更多</button>
     </div>
     ${_LD.cal ? _ldCalHtml(y, m, days) : ''}
     <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>底部導覽示意</title>
+<style>
+:root{ --bg:#111214; --bg1:#1b1b1d; --t0:#f2f2f2; --t1:#cfcfcf; --t2:#8a8a8e; --acc:#6ea8fe; }
+body{ margin:0; background:var(--bg); color:var(--t0); font:14px/1.5 system-ui,"Noto Sans TC",sans-serif; padding:16px; }
+h1{ font-size:18px; margin:0 0 4px; } p.sub{ color:var(--t2); margin:0 0 16px; font-size:13px; }
+.wrap{ display:flex; flex-wrap:wrap; gap:18px; }
+.opt{ flex:1 1 300px; max-width:360px; }
+.opt h2{ font-size:15px; margin:0 0 4px; } .opt .d{ color:var(--t1); font-size:12.5px; margin:0 0 8px; min-height:56px; }
+.phone{ border:1px solid #333; border-radius:22px; overflow:hidden; background:#0c0c0d; }
+.scr{ padding:10px 12px; color:var(--t2); font-size:12px; }
+.scr b{ color:var(--t1); font-weight:600; }
+.nav{ display:flex; border-top:1px solid #2a2a2c; background:rgba(27,27,27,.95); }
+.nb{ flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; padding:7px 0 9px; color:var(--t2); font-size:10.5px; }
+.nb svg{ width:22px; height:22px; } .nb.on{ color:var(--acc); }
+.row{ margin:10px 0 4px; font-size:12px; color:var(--t2); }
+ul{ margin:6px 0 0; padding-left:18px; color:var(--t1); font-size:12.5px; } li{ margin:2px 0; }
+.good{ color:#4caf7d; } .bad{ color:#ef7a9e; }
+</style></head><body>
+<h1>底部導覽列：三種排法</h1>
+<p class="sub">每支手機示意兩個畫面：在「考試區」時、在「休閒區」時。藍色＝現在所在的頁。</p>
+<div class="wrap" id="w"></div>
+<script>
+const I={home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+quiz:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+list:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+db:'<path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7 2 14a3 3 0 0 0 6 0Z"/><path d="m19 7-3 7a3 3 0 0 0 6 0Z"/><path d="M8 21h8"/>',
+more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+books:'<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2Z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7Z"/>',
+media:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="m10 9 5 3-5 3Z"/>',
+review:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+life:'<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/>',
+leaf:'<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.5 5-6.5"/>',
+exam:'<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+coffee:'<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/>'};
+const sv=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const nav=(items,on)=>`<div class="nav">${items.map(([k,l])=>`<div class="nb${k===on?' on':''}">${sv(I[k])}<span>${l}</span></div>`).join('')}</div>`;
+const phone=(scr,items,on)=>`<div class="phone"><div class="scr">${scr}</div>${nav(items,on)}</div>`;
+const O=[
+ {t:'A　維持現在（跟著分區變）',d:'考試區 5 格、休閒區 4 格、成長區 4 格；首頁沒選區時只有「設定」。',
+  s:[['<b>考試區</b>・題庫頁',[['home','首頁'],['quiz','測驗'],['list','題庫'],['db','資料庫'],['more','更多']],'list'],
+     ['<b>休閒區</b>・書庫頁',[['home','首頁'],['books','書庫'],['media','影音庫'],['set','設定']],'books']],
+  p:['<span class="good">＋</span> 每區只看到這區用得到的','<span class="bad">－</span> 換區後按鈕數量、位置都會變，肌肉記憶難養成','<span class="bad">－</span> 從考試區要去書庫得先回首頁']},
+ {t:'B　固定 5 格（功能為主）',d:'永遠是 首頁／複習／資料庫／生活／更多，位置不變。「生活」＝書庫、影音、英語、運動、計畫記帳；「更多」＝題庫、記憶庫、分析、設定。',
+  s:[['<b>考試區</b>・題庫頁',[['home','首頁'],['review','複習'],['db','資料庫'],['life','生活'],['more','更多']],'more'],
+     ['<b>休閒區</b>・書庫頁',[['home','首頁'],['review','複習'],['db','資料庫'],['life','生活'],['more','更多']],'life']],
+  p:['<span class="good">＋</span> 位置永遠不變，最常用的「複習」一按就到','<span class="good">＋</span> 市面 App（Anki、Duolingo、Moze）都這樣','<span class="bad">－</span> 書庫、影音要多點一層「生活」']},
+ {t:'C　固定 5 格（分區為主）',d:'永遠是 首頁／考試／休閒／成長／更多，等於把首頁的三個分區搬到底部。點「考試」打開考試區常用頁（測驗、題庫、資料庫）的小選單或上次的頁。',
+  s:[['<b>考試區</b>・題庫頁',[['home','首頁'],['exam','考試'],['coffee','休閒'],['leaf','成長'],['more','更多']],'exam'],
+     ['<b>休閒區</b>・書庫頁',[['home','首頁'],['exam','考試'],['coffee','休閒'],['leaf','成長'],['more','更多']],'coffee']],
+  p:['<span class="good">＋</span> 位置不變，又沿用你現在「三區」的想法','<span class="good">＋</span> 任何頁都能直接跳到別區','<span class="bad">－</span> 區裡的頁要再點一次（小選單或記住上次的頁）']}];
+document.getElementById('w').innerHTML=O.map(o=>`<div class="opt"><h2>${o.t}</h2><div class="d">${o.d}</div>
+ ${o.s.map(([a,b,c])=>`<div class="row">${a}</div>`+phone('…畫面內容…',b,c)).join('')}<ul>${o.p.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+</script></body></html>
