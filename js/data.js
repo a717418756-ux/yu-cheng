@@ -3015,37 +3015,47 @@ async function applyExamFixes(){  try{
       lines.push('法規「' + f.lawName + '」：' + (wasImg ? '圖片' : '') + '改為文字表格（可搜尋）');
     }
   }
-  // v4.91 補入官方考古題（data/exam_adds.json）：題庫沒有的（考試別＋年度＋科目＋題號／題組序）才新增，已有的不動
-  const adds = [];
+  // v4.91 補入官方考古題（data/exam_adds.json）：題庫沒有的（考試別＋年度＋科目＋題號／題組序）才新增
+  // v4.93 先前由本檔補入、你沒改過說明的題目（舊說明是新版的開頭），只更新題目文字、選項、說明（補修法註記），答案與作答紀錄不動
+  const adds = [], refresh = [];
   try{
     const ra = await fetch('data/exam_adds.json', { cache:'no-store' });
     if(ra.ok){
       const k = q => [q.exam, q.year, q.subject, q.groupId ? q.groupOrder : q.num].join('|');
-      const have = new Set(qs.map(k)), now = Date.now(), per = {};
-      for(const a of (await ra.json()).adds || []) if(!have.has(k(a))){
+      const have = new Map(qs.map(q => [k(q), q])), now = Date.now(), per = {}, rf = {};
+      for(const a of (await ra.json()).adds || []){
+        const o = have.get(k(a));
+        if(o){
+          if(o.note && a.note && a.note.startsWith(o.note) && (['stem', 'groupStem', 'note'].some(f => (o[f] || '') !== (a[f] || '')) || JSON.stringify(o.options) !== JSON.stringify(a.options))){
+            refresh.push(Object.assign(o, { stem:a.stem, groupStem:a.groupStem, options:a.options, note:a.note }));
+            const t = a.year + ' ' + a.exam + ' ' + a.subject; rf[t] = (rf[t] || 0) + 1;
+          }
+          continue;
+        }
         adds.push(Object.assign({ starred:false, createdAt:now, reviewLevel:0, nextReview:now, lastReview:null, wrongCount:0, correctStreak:0, difficultyScore:5 }, a));
         const t = a.year + ' ' + a.exam + ' ' + a.subject; per[t] = (per[t] || 0) + 1;
       }
       for(const t in per) lines.push('新增考古題：' + t + ' ' + per[t] + ' 題');
+      for(const t in rf) lines.push('考古題補修法註記、修正題目文字：' + t + ' ' + rf[t] + ' 題');
     }
   }catch(e){ logError('examAdds', e); }
-  if(!upd.length && !lawUpd.length && !lawAdd.length && !adds.length){ toast('題庫已是最新的官方答案，不需更正'); return; }
+  if(!upd.length && !lawUpd.length && !lawAdd.length && !adds.length && !refresh.length){ toast('題庫已是最新的官方答案，不需更正'); return; }
   // 先給分類統計，再列細項：答案有變的排最前面（最需要看），補解析、補法條排後面；視窗內文可捲
   const kind = l => /：答案 /.test(l) ? 0 : /官方另接受|一律給分/.test(l) ? 1 : /補關聯法條/.test(l) ? 3 : /補題號/.test(l) ? 4 : /改為文字表格|法規資料庫/.test(l) ? 5 : /^新增考古題/.test(l) ? 6 : 2;
   const kn = ['答案更正', '官方另接受答案／一律給分', '解析更新或補充', '補關聯法條', '補題號', '法規資料庫（新增、改為文字）', '新增官方考古題'];
   const cnt = kn.map((_, i) => lines.filter(l => kind(l) === i).length);
   const sorted = lines.map((l, i) => [kind(l), i, l]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
-  const msg = '依官方答案、釋疑結果與解析覆核（' + (fx.date||'') + ' 核對）' + [upd.length ? '更正 ' + upd.length + ' 題' : '', adds.length ? '新增 ' + adds.length + ' 題' : ''].filter(Boolean).map(x => '，' + x).join('') + (lawUpd.length + lawAdd.length ? '，' + (lawUpd.length + lawAdd.length) + ' 筆法規' : '') + '，共 ' + lines.length + ' 項：\n'
+  const msg = '依官方答案、釋疑結果與解析覆核（' + (fx.date||'') + ' 核對）' + [upd.length ? '更正 ' + upd.length + ' 題' : '', adds.length ? '新增 ' + adds.length + ' 題' : '', refresh.length ? '補註記 ' + refresh.length + ' 題' : ''].filter(Boolean).map(x => '，' + x).join('') + (lawUpd.length + lawAdd.length ? '，' + (lawUpd.length + lawAdd.length) + ' 筆法規' : '') + '，共 ' + lines.length + ' 項：\n'
     + kn.map((k, i) => cnt[i] ? '・' + k + ' ' + cnt[i] + (i === 6 ? ' 科' : ' 項') : '').filter(Boolean).join('\n')
     + '\n作答紀錄保留；你自己改過的答案、解析不會被覆蓋。套用前會先存快照。\n\n── 細項（可往下捲）──\n' + sorted.join('\n')
     + (skipped.length ? '\n\n── 解析你改過、未覆蓋（' + skipped.length + ' 題）──\n' + skipped.join('\n') : '');
-  if(!await askConfirm('考古題答案更正（' + (upd.length + lawUpd.length + lawAdd.length + adds.length) + ' 筆）', msg, '套用')) return;
+  if(!await askConfirm('考古題答案更正（' + (upd.length + lawUpd.length + lawAdd.length + adds.length + refresh.length) + ' 筆）', msg, '套用')) return;
   if(window._snapOrAsk && !await window._snapOrAsk('考古題更正')) return;
   for(const q of upd) q.searchBlob = ((q.stem||'')+' '+(q.groupStem||'')+' '+(q.subject||'')+' '+(q.year||'')+' '+(q.exam||'')+' '+(q.num||'')+' '+(q.keywords||[]).join(' ')).toLowerCase();
-  for(const q of adds) q.searchBlob = ((q.stem||'')+' '+(q.groupStem||'')+' '+(q.subject||'')+' '+(q.year||'')+' '+(q.exam||'')+' '+(q.num||'')+' '+(q.keywords||[]).join(' ')).toLowerCase();
-  if(upd.length || adds.length) await bulkPut('questions', [...upd, ...adds]);
+  for(const q of [...adds, ...refresh]) q.searchBlob = ((q.stem||'')+' '+(q.groupStem||'')+' '+(q.subject||'')+' '+(q.year||'')+' '+(q.exam||'')+' '+(q.num||'')+' '+(q.keywords||[]).join(' ')).toLowerCase();
+  if(upd.length || adds.length || refresh.length) await bulkPut('questions', [...upd, ...adds, ...refresh]);
   if(lawUpd.length || lawAdd.length) await bulkPut('laws', [...lawUpd, ...lawAdd]);
-  toast('已更正 ' + upd.length + ' 題' + (adds.length ? '、新增 ' + adds.length + ' 題' : '') + (lawUpd.length + lawAdd.length ? '、' + (lawUpd.length + lawAdd.length) + ' 筆法規' : ''));
+  toast('已更正 ' + upd.length + ' 題' + (adds.length ? '、新增 ' + adds.length + ' 題' : '') + (refresh.length ? '、補註記 ' + refresh.length + ' 題' : '') + (lawUpd.length + lawAdd.length ? '、' + (lawUpd.length + lawAdd.length) + ' 筆法規' : ''));
   }catch(e){ logError('applyExamFixes', e); toast('更正失敗：' + e.message); }}
 
 async function quizFromLaw(){  try{
