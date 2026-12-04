@@ -2434,7 +2434,10 @@ html[data-layout="desktop"] #fab-wrap{
 .ev-chips > span{ flex:none; font-size:11px; color:var(--t2); }
 .ev-chips button{ flex:none; border:1px solid var(--bd); background:rgba(255,255,255,0.04); color:var(--t1); border-radius:999px; padding:5px 11px; font-size:12px; cursor:pointer; white-space:nowrap; }
 .ev-chips button b{ color:#ef7a9e; margin-left:3px; }
-.ev-tag{ display:inline-block; margin-left:4px; padding:0 6px; border-radius:6px; background:rgba(110,168,254,0.15); color:#6ea8fe !important; font-size:10.5px !important; font-weight:600; vertical-align:1px; }
+.ld-tx small{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ld-tx b{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ld-go{ flex:none; color:var(--t2); font-size:18px; }
+.ev-tag{ font-style:normal; display:inline-block; margin-left:4px; padding:0 6px; border-radius:6px; background:rgba(110,168,254,0.15); color:#6ea8fe !important; font-size:10.5px !important; font-weight:600; vertical-align:1px; }
 .ev-on{ color:#4caf7d !important; font-size:11px; font-weight:700; }
 .ev-mini{ height:4px; margin-top:4px; }
 .ev-mini.over i{ background:#e05c57; }
@@ -2503,6 +2506,14 @@ html[data-layout="desktop"] #fab-wrap{
 .spl-how summary b{ flex:none; font-size:12.5px; color:#6ea8fe; }
 .spl-how[open] summary b{ visibility:hidden; }
 .spl-how[open]{ padding-bottom:10px; }
+/* 不常用的設定收起來（分帳設定「進階」）*/
+.spl-adv{ margin:14px 0 4px; border-top:1px solid var(--bd); border-bottom:1px solid var(--bd); }
+.spl-adv summary{ list-style:none; display:flex; align-items:baseline; gap:8px; padding:11px 2px; cursor:pointer; font-size:13.5px; font-weight:600; color:var(--t1); }
+.spl-adv summary::-webkit-details-marker{ display:none; }
+.spl-adv summary small{ flex:1; font-weight:400; font-size:11.5px; color:var(--t2); }
+.spl-adv summary::after{ content:'›'; color:var(--t2); transition:transform .15s; }
+.spl-adv[open] summary::after{ transform:rotate(90deg); }
+.spl-adv[open]{ padding-bottom:10px; }
 .spl-tips{ display:flex; gap:8px; margin:0 0 8px; }
 .spl-tips button{ flex:1; border:1px dashed var(--bd); background:none; color:var(--t1); border-radius:10px; padding:8px 4px; font-size:13px; cursor:pointer; }
 .spl-fab{ position:sticky; bottom:14px; display:block; margin:10px 2px 0 auto; width:54px; height:54px; border-radius:50%; border:none; background:#6ea8fe; color:#0b1020; font-size:28px; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,0.35); cursor:pointer; z-index:2; }

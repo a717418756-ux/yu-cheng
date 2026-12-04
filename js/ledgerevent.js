@@ -255,7 +255,7 @@ async function _evEdBox(){
   if(ov._type === 'tr'){ box.innerHTML = ''; return; }
   const d = document.getElementById('ld-date')?.value || today();
   const evs = _evList(cfg).filter(e => !e.done || e.id === ov._ev).sort((a, b) => (_evIn(b, d) - _evIn(a, d)) || (b.at || 0) - (a.at || 0));
-  if(!evs.length){ box.innerHTML = `<div class="ev-pick"><span>活動</span><button onclick="evEdit()">＋ 建立活動（例如出國）</button></div>`; return; }
+  if(!evs.length){ box.innerHTML = ''; return; }   // 沒有活動就不佔位置（要建立到「🏷️ 活動」）
   box.innerHTML = `<div class="ev-pick"><span>活動</span><button class="${!ov._ev ? 'on' : ''}" onclick="_evEdPick('')">無</button>${evs.map(e => `<button class="${ov._ev === e.id ? 'on' : ''}" onclick="_evEdPick('${e.id}')">${e.icon} ${esc(e.name)}</button>`).join('')}</div>`;
 }
 function _evEdPick(id){ const ov = document.getElementById('ld-ed'); ov._ev = id; ov._evTouched = true; _evEdBox(); }

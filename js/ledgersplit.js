@@ -182,13 +182,14 @@ async function spTrip(tid, tab){
         <input class="plan-ed-input" data-m="${m.id}" value="${esc(m.name)}" maxlength="12">
         ${m.id === t.me || used.has(m.id) ? '<span class="spl-xph"></span>' : `<button class="ld-x" onclick="_spMemDel('${t.id}','${m.id}')" aria-label="移除">✕</button>`}</div>`).join('')}
       <input class="plan-ed-input" id="sp-s-add" placeholder="＋ 加成員（可一次打好幾個，用空白隔開）">
+      <details class="spl-adv"><summary>進階<small>結算幣別、常用匯率、我的收款方式</small></summary>
       <label class="ld-lbl">結算幣別</label>
       <select class="plan-ed-input" id="sp-s-base" ${t.exps.length ? 'disabled' : ''}>${_SP_CUR.map(x => `<option value="${x[0]}"${x[0] === B ? ' selected' : ''}>${x[1]} ${x[0]}</option>`).join('')}</select>
       ${t.exps.length ? '<div class="gc-dim">已經有帳目，結算幣別不能改。</div>' : ''}
-      ${Object.keys(t.rates).length ? `<div class="gc-h">常用匯率（新增支出時自動帶入，改這裡不會動到已記的帳）</div>
+      ${Object.keys(t.rates).length ? `<label class="ld-lbl">常用匯率（新增支出時自動帶入，改這裡不會動到已記的帳）</label>
         ${Object.entries(t.rates).map(([k, v]) => `<div class="spl-rate">1 ${k} = <input data-r="${k}" inputmode="decimal" value="${v}"> ${B}</div>`).join('')}` : ''}
       <label class="ld-lbl">我的收款方式（提醒、分享結算時附上，所有群組共用）</label>
-      <input class="plan-ed-input" id="sp-s-payinfo" value="${esc(await getSetting('split_payinfo', ''))}" maxlength="80" placeholder="例如：國泰 013 帳號…、LINE Pay、街口">
+      <input class="plan-ed-input" id="sp-s-payinfo" value="${esc(await getSetting('split_payinfo', ''))}" maxlength="80" placeholder="例如：國泰 013 帳號…、LINE Pay、街口"></details>
       <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_spSetSave('${t.id}')">儲存設定</button></div>
       <div class="gc-h">跟我的記帳連動</div>
       <div class="spl-ldst${t.auto ? ' on' : ''}" onclick="_spToLedger('${t.id}')">
@@ -734,7 +735,13 @@ async function _spSyncGo(tid){
 async function _spLdNote(sp){
   const [tid, eid] = String(sp).split(':'), t = (await _spLoad()).find(x => x.id === tid);
   if(!t) return `<div class="spl-ldnote">✈️ 這筆是分帳記的（那個分帳群組已經刪了，這筆可以自己改）</div>`;
-  return `<div class="spl-ldnote">✈️ 這筆是分帳「${esc(t.name)}」${t.auto ? '自動' : ''}記的：金額、日期跟著分帳走${t.auto ? '，在這裡改會被蓋回去' : ''}，要改請到分帳改；分類可以在這裡改。
+  // 自動更新的：金額、日期、類型跟著分帳走，這裡鎖住（改了也會被蓋回去）
+  if(t.auto){
+    document.querySelectorAll('#ld-type button, #ld-amt, #ld-cur, #ld-date, #ld-note').forEach(x => { x.disabled = true; });
+    document.querySelectorAll('#ld-ed .ld-ops, #ld-amth, #ld-ed .plan-ed-del').forEach(x => { x.style.display = 'none'; });   // 刪了也會再長回來
+    const a = document.getElementById('ld-acc'); if(a && a.value === _SP_ACC) a.disabled = true;
+  }
+  return `<div class="spl-ldnote">✈️ 分帳「${esc(t.name)}」${t.auto ? '自動' : ''}記的：金額、日期跟著分帳${t.auto ? '' : '（重新記進記帳會更新）'}，要改或刪請到分帳；這裡可以改${document.querySelector('#ld-type .on')?.dataset.v === 'tr' ? '帳戶' : '分類'}。
     <button onclick="_spOpenFromLd('${tid}','${eid}')">打開分帳</button></div>`;
 }
 function _spOpenFromLd(tid, eid){
@@ -753,7 +760,17 @@ async function _spFromLd(){
   if(!(amount > 0)){ toast('先輸入金額'); return; }
   const pre = { amount, title:document.getElementById('ld-note').value.trim(), cat:ov._cat, date:document.getElementById('ld-date').value || today(), acc:document.getElementById('ld-acc').value };
   const L = (await _spLoad()).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
-  const go = tid => { document.getElementById('sp-pick')?.remove(); ov.remove(); spTrip(tid, 'list').then(() => spExp(tid, null, pre)); };
+  const go = async tid => {
+    document.getElementById('sp-pick')?.remove();
+    // 這個分帳沒連動記帳：這筆只會在分帳裡，先問要不要開（不然記帳這邊等於沒記）
+    const t = _spT(tid);
+    if(t && !t.auto && await askConfirm('這個分帳還沒連動記帳', `開了之後，「${t.name}」裡分到你的金額會自動記進記帳（你先付的也會從帳戶扣）。不開，這筆就只記在分帳裡。`, '開啟連動', '只記在分帳', 'primary')){
+      t.auto = true; if(t.flow == null) t.flow = true; if(!t.acc) t.acc = pre.acc;
+      if(t.base !== 'TWD' && !(+t.twd > 0)){ const x = await fxRate(t.base, 'TWD'); if(x) t.twd = x.r; }   // 外幣群組要有換台幣的匯率
+      await _spSave();
+    }
+    ov.remove(); spTrip(tid, 'list').then(() => spExp(tid, null, pre));
+  };
   if(L.length === 1) return go(L[0].id);
   window._spPickGo = go;
   _ldSheet('sp-pick', '要記到哪個分帳？', L.map(t => `<div class="ld-row" onclick="_spPickGo('${t.id}')"><span class="ld-ic">${t.share && !t.share.gone ? '🔗' : '✈️'}</span>

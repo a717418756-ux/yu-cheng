@@ -84,9 +84,9 @@ async function _ldApplyRecurNow(){
     let m = r.last ? _ldShift(r.last, 1) : (r.start || cm);
     let guard = 0;
     while(m <= cm && guard++ < 36){
-      if(m === cm && cd < r.day) break;
       const [y, mo] = m.split('-').map(Number);
-      const dd = Math.min(r.day, new Date(y, mo, 0).getDate());
+      const dd = Math.min(r.day, new Date(y, mo, 0).getDate());   // 31 號遇到小月＝月底那天
+      if(m === cm && cd < dd) break;
       const list = await _ldMonth(m);
       if(!list.some(t => t.recur === r.id && t.date.slice(0,7) === m)){
         list.push({ id:'t' + Date.now() + Math.random().toString(36).slice(2,6), date:m + '-' + String(dd).padStart(2,'0'), type:r.type, amount:r.amount,
@@ -128,7 +128,7 @@ async function renderLedger(){
     const dt = _planDate(d);
     return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth()+1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）${d === today() ? '<small>今天</small>' : ''}</span>
         <span>${dIn ? '<b class="in">+' + _ldMoney(dIn) + '</b> ' : ''}${dOut ? '<b class="out">−' + _ldMoney(dOut) + '</b>' : ''}</span></div>
-      ${L.map(t => _ldRow(cfg, t)).join('')}</div>`;
+      ${_ldRows(cfg, L)}</div>`;
   }).join('');
   if(seq !== _LD.seq) return;
   body.innerHTML = `
@@ -147,15 +147,10 @@ async function renderLedger(){
     <div id="ln-bar"></div>
     <div class="ld-tools">
       <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
-      ${typeof _lnPlug === 'function' && _lnPlug() ? '<button onclick="ledgerNotif()">🔔 通知記帳</button>' : ''}
+      <button onclick="ledgerStats()">📊 統計</button>
       <button onclick="ledgerSplit()">✈️ 分帳</button>
       <button onclick="ledgerEvents()">🏷️ 活動</button>
-      <button onclick="ledgerStats()">📊 統計</button>
-      <button onclick="ledgerBudget()">🎯 預算</button>
-      <button onclick="ledgerRecur()">🔁 固定收支</button>
-      <button onclick="ledgerAccounts()">💳 帳戶</button>
-      <button onclick="ledgerCats()">🏷️ 分類</button>
-      <button onclick="ledgerExport()">⬇ 匯出</button>
+      <button onclick="ledgerMore()">⋯ 更多</button>
     </div>
     <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;
   if(typeof _evBar === 'function') _evBar(cfg, list);              // 進行中的活動、本月活動
@@ -169,14 +164,38 @@ async function renderLedger(){
       if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) ledgerMonth(dx > 0 ? -1 : 1); }, { passive:true });
   }
 }
-function _ldRow(cfg, t){
-  const tr = t.type === 'tr';
-  const c = tr ? { icon:'⇄', name:'轉帳' } : _ldCat(cfg, t.type, t.cat);
-  const acc = tr ? _ldAcc(cfg, t.acc).name + ' → ' + _ldAcc(cfg, t.acc2).name : _ldAcc(cfg, t.acc).name;
+// 一天的帳：分帳的「我分攤的支出」和「我先付的轉帳」合成一列（記帳裡仍是兩筆，帳戶餘額才對得上）
+function _ldRows(cfg, L){
+  const paid = {}; L.forEach(t => { if(t.sp && t.sp.endsWith(':p')) paid[t.sp.slice(0, -2)] = t; });
+  const outs = new Set(L.filter(t => t.sp && t.type === 'out').map(t => t.sp));
+  return L.filter(t => !(t.sp && t.sp.endsWith(':p') && outs.has(t.sp.slice(0, -2)))).map(t => _ldRow(cfg, t, t.type === 'out' && t.sp && paid[t.sp])).join('');
+}
+// 一列兩行：標題＝備註（沒有就分類），第二行＝分類・帳戶・標籤
+function _ldRow(cfg, t, paid){
+  const tr = t.type === 'tr', A = id => _ldAcc(cfg, id).name, S = 'split';
+  const m = t.sp && /^✈️ (.+?)｜(.*)$/.exec(t.note || '');           // 分帳記的：「✈️ 群組｜項目」
+  const c = tr ? { icon:t.sp ? '🤝' : '⇄', name:'轉帳' } : _ldCat(cfg, t.type, t.cat);
+  const title = (m ? m[2].replace(/（我先付）$/, '') : t.note) || c.name;
+  const ev = t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev);
+  const sub = [];
+  if(!tr && title !== c.name) sub.push(c.name);
+  if(!t.sp) sub.push(tr ? A(t.acc) + ' → ' + A(t.acc2) : A(t.acc));
+  else if(tr) sub.push(t.sp.endsWith(':p') ? '代墊 · ' + A(t.acc) : '還款 · ' + A(t.acc === S ? t.acc2 : t.acc));
+  else sub.push(paid ? `我付 ${_ldMoney(paid.amount)}（${A(paid.acc)}）` : t.acc === S ? '別人先付' : A(t.acc));
+  if(t.fx) sub.push(_ldFxTxt(t.fx));
+  const tags = (m ? `<i class="ev-tag">✈️ ${esc(m[1])}</i>` : '') + (ev ? `<i class="ev-tag">${ev.icon} ${esc(ev.name)}</i>` : '') + (t.recur ? ' 🔁' : '') + (t.nid ? ' 🔔' : '');
   return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
     <span class="ld-ic">${c.icon}</span>
-    <span class="ld-tx"><b>${esc(c.name)}${t.recur ? ' <small>🔁</small>' : ''}${t.nid ? ' <small>🔔</small>' : ''}${t.sp ? ' <small>✈️</small>' : ''}${t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev) ? ` <small class="ev-tag">${_evGet(cfg, t.ev).icon} ${esc(_evGet(cfg, t.ev).name)}</small>` : ''}</b>${t.note ? `<em>${esc(t.note)}</em>` : ''}<small>${esc(acc)}${t.fx ? ' · ' + esc(_ldFxTxt(t.fx)) : ''}</small></span>
+    <span class="ld-tx"><b>${esc(title)}</b><small>${esc(sub.join(' · '))}${tags}</small></span>
     <span class="ld-amt ${t.type}">${t.type === 'out' ? '−' : t.type === 'in' ? '+' : ''}${_ldMoney(t.amount)}</span></div>`;
+}
+// 不常用的收進「更多」
+function ledgerMore(){
+  const it = [['ledgerAccounts', '💳', '帳戶與餘額', '各帳戶現在有多少、新增帳戶'], ['ledgerBudget', '🎯', '預算', '每月總預算、分類預算'],
+    ['ledgerRecur', '🔁', '固定收支', '房租、薪水、訂閱每月自動記'], ['ledgerCats', '🗂️', '分類', '改名稱、圖示、新增分類']]
+    .concat(typeof _lnPlug === 'function' && _lnPlug() ? [['ledgerNotif', '🔔', '通知記帳', '讀銀行、支付 App 的通知']] : [], [['ledgerExport', '⬇', '匯出 CSV', '全部帳目，Excel 可以直接開']]);
+  _ldSheet('ld-more', '記帳設定與工具', it.map(([f, ic, n, d]) => `<div class="ld-row" onclick="document.getElementById('ld-more').remove();${f}()">
+    <span class="ld-ic">${ic}</span><span class="ld-tx"><b>${n}</b><small>${d}</small></span><span class="ld-go">›</span></div>`).join(''));
 }
 function ledgerMonth(n){ _LD.month = n ? _ldShift(_LD.month || _ldMk(), n) : _ldMk(); renderLedger(); }
 function _ldSheet(id, title, inner, wide){
@@ -220,8 +239,8 @@ async function _ldEditor(t, preset){
     <div class="ld-ops">${['+','−','×','÷','='].map(o => `<button type="button" onmousedown="event.preventDefault()" onclick="_ldOp('${o}')">${o}</button>`).join('')}</div>
     <div id="ld-catbox"></div>
     <div class="ld-row2">
-      <label><span id="ld-acc-l">${def.type==='tr'?'從':'帳戶'}</span><select id="ld-acc">${cfg.accs.filter(a=>!a.hidden || a.id===def.acc).map(a => `<option value="${a.id}"${a.id===def.acc?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
-      <label id="ld-acc2-w" style="${def.type==='tr'?'':'display:none'}"><span>轉到</span><select id="ld-acc2">${cfg.accs.filter(a=>!a.hidden || a.id===def.acc2).map(a => `<option value="${a.id}"${a.id===def.acc2?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
+      <label><span id="ld-acc-l">${def.type==='tr'?'從':'帳戶'}</span><select id="ld-acc">${cfg.accs.filter(a=>(!a.hidden && a.id!=='split') || a.id===def.acc).map(a => `<option value="${a.id}"${a.id===def.acc?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
+      <label id="ld-acc2-w" style="${def.type==='tr'?'':'display:none'}"><span>轉到</span><select id="ld-acc2">${cfg.accs.filter(a=>(!a.hidden && a.id!=='split') || a.id===def.acc2).map(a => `<option value="${a.id}"${a.id===def.acc2?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
       <label><span>日期</span><input type="date" id="ld-date" value="${def.date}" onchange="typeof _evEdDate==='function'&&_evEdDate()"></label>
     </div>
     <div id="ld-evbox"></div>
@@ -479,7 +498,7 @@ async function ledgerAccounts(){
     <div class="ld-sum one"><div><small>全部帳戶合計</small><b>${_ldMoney(tot)}</b></div></div>
     ${vis.map(a => `<div class="ld-ac">
       <span class="ld-ic">${a.icon}</span>
-      <span class="ld-tx"><input class="ld-ac-n" data-a="${a.id}" data-f="name" value="${esc(a.name)}" maxlength="16"><small>起始金額 <input class="ld-ac-i" data-a="${a.id}" data-f="init" inputmode="decimal" value="${a.init || 0}"></small></span>
+      <span class="ld-tx"><input class="ld-ac-n" data-a="${a.id}" data-f="name" value="${esc(a.name)}" maxlength="16"><small>${a.id === 'split' ? '分帳的應收應付：正的＝別人欠我，負的＝我欠別人' : `起始金額 <input class="ld-ac-i" data-a="${a.id}" data-f="init" inputmode="decimal" value="${a.init || 0}">`}</small></span>
       <span class="ld-amt ${(bal[a.id]||0) < 0 ? 'out' : ''}">${_ldMoney(bal[a.id] || 0)}</span>
       <button class="ld-x" onclick="_ldAccHide('${a.id}')" aria-label="移除">✕</button></div>`).join('')}
     <div class="plan-ed-actions"><button class="plan-ed-del" onclick="_ldAccAdd()">＋ 新增帳戶</button><button class="plan-ed-save" onclick="_ldAccSave()">儲存</button></div>
