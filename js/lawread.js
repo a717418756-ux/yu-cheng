@@ -390,6 +390,52 @@ async function _linkCites(){
       node.replaceWith(frag);
     }
   });
+  _revBadges(lb, cur).catch(e => logError('lrRev', e));
+}
+// v4.89 反向引用：每一條標「被幾條引用」，點開列出引用它的條文（全資料庫掃一次，5 分鐘內沿用）
+//   判斷規則與上面的引用連結相同：前面寫了資料庫有的法規名就算那部，否則算同一部法規；別部、資料庫沒有的不算
+let _rev = null, _revAt = 0;
+async function _revIndex(){
+  if(_rev && _now() - _revAt < 300000) return _rev;
+  const names = await _lawNames(), map = new Map();
+  await _db.laws.each(l => {
+    const t = String(l.content || ''), me = l.lawName || '';
+    if(!t || !me || t.startsWith('data:') || !/第[一二三四五六七八九十百千\d]+[條點]/.test(t)) return;
+    const myN = l.articleNumber || art2n(l.article || '');
+    for(const m of t.matchAll(ART)){
+      let before = t.slice(Math.max(0, m.index - 40), m.index), prev;
+      do{ prev = before; before = before.replace(/[（(][^）)]*[）)]\s*$/, ''); }while(before !== prev);
+      let law = names.find(n => before.endsWith(n));
+      if(!law){ if(LAWLIKE.test(before) && !SELF.test(before)) continue; law = me; }
+      const n = art2n(m[0]); if(!n || (law === me && n === myN)) continue;
+      const k = law + '|' + n, a = map.get(k) || map.set(k, []).get(k);
+      if(!a.some(x => x.id === l.id)) a.push({ id:l.id, ref:me + (l.article || ''), law:me, n:myN });
+    }
+  });
+  _revAt = _now();
+  return _rev = map;
+}
+async function _revBadges(lb, cur){
+  const cards = [...lb.querySelectorAll('.law-art-card[data-an]')].filter(c => !c.querySelector('.lr-rev'));
+  if(!cards.length) return;
+  const idx = await _revIndex();
+  for(const c of cards){
+    const L = idx.get(cur + '|' + c.dataset.an), acts = c.querySelector('.law-art-acts');
+    if(!L || !L.length || !acts || c.querySelector('.lr-rev')) continue;
+    const b = document.createElement('button');
+    b.className = 'law-tts-btn lr-rev'; b.textContent = '⇠' + L.length; b.title = '被 ' + L.length + ' 條引用';
+    b.setAttribute('aria-label', b.title);
+    b.onclick = () => _revShow(cur, c.dataset.an, L);
+    acts.prepend(b);
+  }
+}
+function _revShow(law, an, L){
+  const head = (c => c ? c.querySelector('.law-art-head span')?.textContent || '' : '')(document.querySelector('#lbody .law-art-card[data-an="' + an + '"]'));
+  const rows = L.slice().sort((a, b) => (a.law === law ? 0 : 1) - (b.law === law ? 0 : 1) || a.law.localeCompare(b.law) || a.n - b.n);
+  _ldSheet('lr-rev-sh', '⇠ 引用「' + esc(law + ' ' + head) + '」的條文', rows.map(r =>
+    `<div class="ld-row" data-ref="${esc(r.ref)}"><span class="ld-tx"><b>${esc(r.ref)}</b></span><span class="ld-go">›</span></div>`).join('')
+    + '<div class="lp-note" style="margin-top:8px">點一下看那一條（不離開目前位置）。</div>');
+  document.querySelectorAll('#lr-rev-sh [data-ref]').forEach(x => x.onclick = () => window.showLawPop?.(x.dataset.ref));
 }
 document.addEventListener('click', e => {
   const c = e.target.closest?.('#lbody .lv-cite'); if(!c) return;

@@ -51,7 +51,10 @@ async function renderHome(){  try{
 
   // 今日任務
   // 待複習、危險與出題用同一個判斷（db.js isReviewDue／isDangerQ），首頁數字＝點下去的題數
-  const reviewDue=qs.filter(q=>isReviewDue(q,now)).length;
+  const dueAll=qs.filter(q=>isReviewDue(q,now)).length;
+  const reviewDue=reviewLeft(ats,dueAll);   // v4.89 有每日上限時，今天還要做的量
+  const tmr=new Date(now); tmr.setHours(23,59,59,999); tmr.setDate(tmr.getDate()+1);
+  const dueTmr=qs.filter(q=>isReviewDue(q,+tmr)).length-dueAll;   // 明天新到期的
   const newQ=qs.filter(q=>q.type==='mc'&&(q.reviewLevel===undefined||q.reviewLevel===null)).length;
   const dangerQ=qs.filter(q=>isDangerQ(q,ats)).length;
   const avgTime=ats.length?Math.round(ats.reduce((s,a)=>s+(a.responseTime||0),0)/ats.length/1000):0;
@@ -68,13 +71,19 @@ async function renderHome(){  try{
   const planEl=document.getElementById('h-plan-badges');
   if(planEl){
     const badges=[];
-    if(reviewDue>0) badges.push(`<span class="plan-badge review" role="button" tabindex="0" onclick="startQ('review')" title="開始複習">待複習 ${reviewDue}</span>`);
+    const streak=await studyStreak(ats);
+    if(streak>=2) badges.push(`<span class="plan-badge streak" title="連續有作答或複習卡片的天數">🔥 連續 ${streak} 天</span>`);
+    if(reviewDue>0) badges.push(`<span class="plan-badge review" role="button" tabindex="0" onclick="startQ('review')" title="開始複習">待複習 ${reviewDue}${reviewDue<dueAll?`／${dueAll}`:''}</span>`);
     if(dangerQ>0)   badges.push(`<span class="plan-badge danger" role="button" tabindex="0" onclick="startQ('danger')" title="只練危險題">危險 ${dangerQ}</span>`);
     const nq=Math.min(newQ,10);
     if(nq>0)        badges.push(`<span class="plan-badge newq" role="button" tabindex="0" onclick="startQ('new')" title="練習新題">新題 ${nq}</span>`);
     if(estMin>0)    badges.push(`<span class="plan-badge time">約 ${estMin} 分鐘</span>`);
-    if(!badges.length) badges.push(`<span class="plan-badge time">今日進度良好 ✓</span>`);
+    if(dueTmr>0)    badges.push(`<span class="plan-badge time" title="明天新到期的題數">明天 +${dueTmr}</span>`);
+    if(!badges.some(b=>/review|danger|newq/.test(b))) badges.push(`<span class="plan-badge time">今日進度良好 ✓</span>`);
     planEl.innerHTML=badges.join('');
+    // v4.89 卡片複習（單字＋閃卡）：另外算，不擋首頁
+    if(typeof cardsDue==='function') cardsDue().then(d=>{ const n=d.vocab.length+d.mem.length; if(n && planEl.isConnected) planEl.insertAdjacentHTML('beforeend',
+      `<span class="plan-badge newq" role="button" tabindex="0" onclick="cardsReview()" title="到期的單字與記憶庫閃卡">🃏 卡片 ${n}</span>`); }).catch(()=>{});
   }
   // 數據橫條（危險題、待複習）
   _set('hdb-danger',  dangerQ);
@@ -96,6 +105,14 @@ async function renderHome(){  try{
   renderZoneStats(qs, ats, reviewDue, todayAts_, todayStr).catch(()=>{});
   }catch(e){ logError('renderHome',e); }}
 
+// v4.89 連續學習天數：有作答或複習卡片的日子；今天還沒做就從昨天算起
+async function studyStreak(ats){
+  const days=new Set(ats.map(a=>a.date));
+  try{ Object.keys(await getSetting('cards_log',{})||{}).forEach(d=>days.add(d)); }catch(e){}
+  const d=new Date(); if(!days.has(ymd(d))) d.setDate(d.getDate()-1);
+  let n=0; while(days.has(ymd(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
 // ── 首頁主要操作（v4.40）────────────────────────────────────
 //   手機打開首頁第一眼就有一顆大按鈕：有沒做完的一回 → 「繼續練習」（直接接續，不再問）；
 //   否則有到期題 → 「開始今日複習」；都沒有 → 危險題或加強複習。下方固定兩個捷徑：限時模擬考、法規搜尋。
@@ -115,7 +132,7 @@ async function renderHomeCta(reviewDue, dangerQ, estMin){
   } else if(reviewDue > 0){
     main = `<button class="hcta-main" onclick="startQ('review')">
       <span class="hcta-t">▶ 開始今日複習</span>
-      <span class="hcta-s">到期 ${reviewDue} 題${estMin ? `・約 ${estMin} 分鐘` : ''}</span></button>`;
+      <span class="hcta-s">${reviewCap() ? `今天 ${reviewDue} 題` : `到期 ${reviewDue} 題`}${estMin ? `・約 ${estMin} 分鐘` : ''}</span></button>`;
   } else if(dangerQ > 0){
     main = `<button class="hcta-main" onclick="startQ('danger')">
       <span class="hcta-t">▶ 練危險題</span><span class="hcta-s">今日沒有到期題・危險題 ${dangerQ} 題</span></button>`;
@@ -4145,7 +4162,7 @@ function clearBulk(){
 // ════════ 公開 API ════════
 // 新程式碼請使用 DataMod.xxx；window 別名供 index.html 與動態 onclick 相容
 const DataMod = {
-  renderHome, openLawSearch, sopJump, soppView,
+  renderHome, studyStreak, openLawSearch, sopJump, soppView,
   practiceLawQs, qLawRefs, ensureLawNames, lawWeakRank,
   closeHeatmapOv,
   setF,

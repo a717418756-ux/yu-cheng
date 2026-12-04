@@ -299,6 +299,8 @@ async function openMaterial(id){
     _stopTTS();
     _setupAudio(m);  // 載入該材料的朗讀/詳解音檔
     _initEngVoiceSel();
+    window._engCurId = m.id;
+    window.vocabMarkReader?.().catch(()=>{});   // v4.89 單字本裡的字加底色；選取單字可加入
   }catch(e){ logError('openMaterial',e); }
 }
 
@@ -309,6 +311,8 @@ function closeMaterial(){
   const ov = document.getElementById('eng-reader');
   if(ov) ov.style.display = 'none';
   _curMaterial = null;
+  window._engCurId = 0;
+  document.getElementById('vb-selbar')?.remove();
 }
 
 // ════════ TTS 逐句高亮朗讀 ════════

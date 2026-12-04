@@ -177,3 +177,21 @@
 .fit-kcal-note{ font-size:11px; color:var(--t2); text-align:center; margin-top:8px; line-height:1.5; }
 .fit-balance-lab small{ display:block; font-size:11px; color:var(--t2); font-weight:400; }
 
+/* v4.89 每日目標、近 30 天走勢 */
+.fit-goals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
+.fit-ring{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:10px;cursor:pointer;font-family:inherit;color:var(--t1);text-align:left}
+.fit-ring svg{width:52px;height:52px;flex-shrink:0;transform:rotate(-90deg)}
+.fit-ring circle{fill:none;stroke-width:7}
+.fit-ring .bg{stroke:var(--bg3)}
+.fit-ring .fg{stroke:var(--acc);stroke-linecap:round}
+.fit-ring .fg.ok{stroke:var(--grn)}
+.fit-ring b{display:block;font-size:16px;color:var(--t0)}
+.fit-ring small{font-size:11px;color:var(--t2)}
+.fit-trend{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:10px 12px;margin-bottom:12px}
+.fit-trend-tabs{display:flex;gap:4px;margin-bottom:10px;overflow-x:auto}
+.fit-trend-tabs button{flex:1;white-space:nowrap;background:none;border:1px solid var(--bd);color:var(--t2);border-radius:14px;padding:5px 8px;font-size:11.5px;font-family:inherit;cursor:pointer}
+.fit-trend-tabs button.on{color:var(--acc);border-color:var(--acc)}
+.fit-trend-bars{display:flex;align-items:flex-end;gap:2px;height:80px}
+.fit-trend-bars i{flex:1;min-height:2px;background:var(--acc);opacity:.7;border-radius:2px 2px 0 0}
+.fit-trend-bars i.ok{background:var(--grn);opacity:.85}
+.fit-trend-ax{display:flex;justify-content:space-between;font-size:10.5px;color:var(--t2);margin-top:4px}

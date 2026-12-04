@@ -224,6 +224,7 @@ function _mkRecentSection(books){
       <div class="shelf-hero-prog"><i style="width:${pct}%"></i></div>
       <div class="shelf-hero-meta">${pct ? '已讀 ' + pct + '%' : '還沒開始'}${first.lastRead ? '　·　' + _bookAgo(first.lastRead) : ''}${_booksTodaySec() >= 60 ? '　·　今天讀了 ' + Math.round(_booksTodaySec() / 60) + ' 分鐘' : ''}</div>
       <button class="shelf-hero-btn" onclick="openBookReader(${+first.id})">${pct ? '接著讀' : '開始閱讀'}</button>
+      <button class="shelf-stat-btn" onclick="booksStats()">📊 閱讀統計</button>
     </div>`;
   _bookCoverInto(hero.querySelector('.shelf-hero-cover'), first);
   wrap.appendChild(hero);
@@ -254,6 +255,33 @@ function _mkRecentSection(books){
     wrap.appendChild(row);
   }
   return wrap;
+}
+// v4.89 閱讀統計：近 30 天每天幾分鐘、讀最久的書、今年讀完幾本（進度 98% 以上、今年讀過）／年度目標（settings books_goal）
+//   每天的紀錄在每本書的 readDays（閱讀器保留約 120 天）
+async function booksStats(){
+  const B = _B.allBooks || [], day = k => B.reduce((s, b) => s + ((b.readDays || {})[k] || 0), 0);
+  const ks = Array.from({ length:30 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 29 + i); return ymd(d); });
+  const v = ks.map(day), mx = Math.max(60, ...v), sum = n => v.slice(-n).reduce((a, b) => a + b, 0);
+  const y = String(new Date().getFullYear()), goal = +(await getSetting('books_goal', 0)) || 0;
+  const done = B.filter(b => +b.progress >= 0.98 && b.lastRead && String(new Date(b.lastRead).getFullYear()) === y);
+  const top = B.map(b => [b, ks.reduce((s, k) => s + ((b.readDays || {})[k] || 0), 0)]).filter(x => x[1] >= 60).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const f = s => typeof _rdFmtSec === 'function' ? _rdFmtSec(s) : Math.round(s / 60) + ' 分鐘';
+  _ldSheet('bk-stat', '📊 閱讀統計', `<div class="bks-sum"><div><b>${f(day(ks[29]))}</b><small>今天</small></div><div><b>${f(sum(7))}</b><small>近 7 天</small></div>
+      <div><b>${f(sum(30))}</b><small>近 30 天・${v.filter(x => x >= 60).length} 天有讀</small></div></div>
+    <div class="bks-bars">${v.map((s, i) => `<i style="height:${Math.round(s / mx * 100)}%" title="${ks[i]} ${f(s)}"></i>`).join('')}</div>
+    <div class="bks-ax"><span>${ks[0].slice(5)}</span><span>今天</span></div>
+    <div class="ld-lbl" style="margin-top:14px">${y} 年讀完 ${done.length} 本${goal ? '／目標 ' + goal + ' 本' : ''}
+      <button class="ss-btn" onclick="booksGoal()">${goal ? '改目標' : '設目標'}</button></div>
+    ${goal ? `<div class="bks-goal"><i style="width:${Math.min(100, done.length / goal * 100)}%"></i></div>` : ''}
+    ${done.length ? `<div class="bks-done">${done.map(b => esc(b.title || '未命名')).join('、')}</div>` : ''}
+    ${top.length ? `<div class="ld-lbl" style="margin-top:14px">近 30 天讀最久</div>${top.map(([b, s]) => `<div class="ld-row" onclick="document.getElementById('bk-stat').remove();openBookReader(${+b.id})">
+      <span class="ld-tx"><b>${esc(b.title || '未命名')}</b><small>${f(s)}・進度 ${_bookPct(b)}%</small></span><span class="ld-go">›</span></div>`).join('')}` : '<div class="ld-empty">近 30 天還沒有閱讀紀錄</div>'}`);
+}
+async function booksGoal(){
+  const v = await askInput('年度閱讀目標', '今年想讀完幾本？（0＝不設）', String(+(await getSetting('books_goal', 0)) || ''), { okText:'確定', placeholder:'12' });
+  if(v == null) return;
+  await setSetting('books_goal', Math.max(0, Math.round(+v) || 0));
+  booksStats();
 }
 // 今天所有書加起來讀了幾秒（新閱讀器記在每本書的 readDays）
 function _booksTodaySec(){

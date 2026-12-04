@@ -112,3 +112,51 @@ function _psOpen(r){
   planOpenDay(r.date);
   if(r.date >= today()) setTimeout(() => openPlanEventEdit(r.date, r.id), 150);
 }
+
+// ════════════════════════════════════════════════════════════
+// 【全部搜尋】（v4.89）首頁 🔍：一次找題目、法條、書、記憶庫、計畫行程記帳；每區列前幾筆，「看全部」用那一區原本的搜尋
+// ════════════════════════════════════════════════════════════
+const _GS = { q:'', t:0 };
+function gsOpen(){
+  const ov = _ldSheet('gs-ov', '🔍 全部搜尋', `<input class="ld-in" id="gs-q" type="search" placeholder="題目、法條、書名、記憶庫、計畫、記帳…" value="${esc(_GS.q)}">
+    <div id="gs-res"></div>`, true);
+  const q = ov.querySelector('#gs-q');
+  const go = () => { clearTimeout(_GS.t); _GS.t = setTimeout(() => { _GS.q = q.value; _gsRender(); }, 220); };
+  q.addEventListener('input', e => { if(!e.isComposing) go(); });
+  q.addEventListener('compositionend', go);
+  setTimeout(() => q.focus(), 80);
+  _gsRender();
+}
+async function _gsRender(){
+  const el = document.getElementById('gs-res'); if(!el) return;
+  const kw = _GS.q.trim(), toks = kw.toLowerCase().split(/\s+/).filter(Boolean);
+  if(!toks.length){ el.innerHTML = '<div class="plan-wk-none">打關鍵字，空白分開＝每個字都要有</div>'; return; }
+  const hit = s => { s = String(s || '').toLowerCase(); return toks.every(t => s.includes(t)); };
+  const [qs, ls, bs] = await Promise.all(['questions', 'laws', 'ebooks'].map(t => da(t).catch(() => [])));
+  if(_GS.q.trim() !== kw) return;
+  const Q = qs.filter(q => hit(q.searchBlob || [q.stem, q.groupStem, q.subject, q.year, q.exam, (q.keywords || []).join(' ')].join(' ')));
+  const L = ls.filter(l => hit(typeof _lawBlob === 'function' ? _lawBlob(l) : [l.lawName, l.article, l.title, l.content].join(' ')));
+  const B = bs.filter(b => hit((b.title || '') + ' ' + (b.author || '')));
+  const sec = (ic, name, n, rows, go) => `<div class="gs-sec"><div class="gs-h" onclick="${go}"><b>${ic} ${name}</b><span>${n == null ? '搜尋' : n + ' 筆'} ›</span></div>${rows}</div>`;
+  const row = (t, s, on) => `<div class="gs-it" onclick="${on}"><b>${esc(String(t || '').slice(0, 60))}</b>${s ? `<small>${esc(s)}</small>` : ''}</div>`;
+  el.innerHTML = (Q.length ? sec('📝', '題目', Q.length, Q.slice(0, 3).map(q => row(q.stem || q.groupStem, [q.subject, q.year, q.exam].filter(Boolean).join(' · '), "_gsGo('list')")).join(''), "_gsGo('list')") : '')
+    + (L.length ? sec('⚖️', '法條', L.length, L.slice(0, 3).map(l => row(l.lawName + ' ' + (l.article || ''), l.title || '', `_gsLaw('${escJs((l.lawName || '') + (l.article || ''))}')`)).join(''), "_gsGo('db')") : '')
+    + (B.length ? sec('📚', '書', B.length, B.slice(0, 3).map(b => row(b.title || '未命名', b.author || '', "_gsGo('books')")).join(''), "_gsGo('books')") : '')
+    + sec('🌳', '記憶庫', null, '', "_gsGo('memory')")
+    + sec('🗓️', '計畫・行程・記帳', null, '', "_gsGo('plan')")
+    + (Q.length + L.length + B.length ? '' : '<div class="gc-dim">題目、法條、書沒有找到；記憶庫和計畫記帳可以點上面去找</div>');
+}
+function _gsLaw(ref){ document.getElementById('gs-ov')?.remove(); showLawPop(ref); }
+function _gsGo(pg){
+  const kw = _GS.q.trim();
+  document.getElementById('gs-ov')?.remove();
+  if(pg === 'plan'){ _PS.q = kw; _PS.src = 'all'; _PS.range = 'all'; return plannerSearch(); }
+  goPage(pg, null);
+  setTimeout(() => {
+    const set = id => { const i = document.getElementById(id); if(i) i.value = kw; };
+    if(pg === 'list'){ set('si'); renderList(); }
+    else if(pg === 'db'){ set('lsi'); renderDB(); }
+    else if(pg === 'books'){ set('books-si'); searchBooks(); }
+    else if(pg === 'memory'){ set('mem-search'); memSearch(kw); }
+  }, 120);
+}

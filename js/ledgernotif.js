@@ -367,9 +367,23 @@ async function lnSettings(){
     <div class="ld-lbl">要讀哪些 App 的通知</div>
     ${sug.length ? sug.map(row).join('') : `<div class="plan-wk-none">${_LN.granted ? '還沒收到像消費的通知。刷一次卡或用一次行動支付，那個 App 就會出現在這裡' : '開啟權限後，收到消費通知的 App 會出現在這裡'}</div>`}
     ${rest.length ? `<details class="ln-weak"><summary>其他最近發過通知的 App（${rest.length}）</summary>${rest.map(row).join('')}</details>` : ''}
+    ${await _lnRules(learn, apps)}
     <div class="gc-dim">勾選時，狀態列上還在的這個 App 的通知會一起收進來；已經滑掉的通知 Android 不讓 App 再讀。<br>只讀你勾選的 App，而且只留有金額的通知；通知原文只存在這支手機，確認或略過就刪掉，不會上傳。
       其他 App（例如聊天）只記 App 名稱，不存內容。<br>自動記帳：只有金額、分類都很確定、不像重複的才會直接記，其餘照樣放待確認。</div>`);
 }
+// v4.89 學到的規則：商家 → 分類（可改、可刪）、App → 帳戶（可刪，下次重新學）
+async function _lnRules(learn, apps){
+  const cfg = await _ldCfg(), M = Object.entries(learn.m).sort((a, b) => a[0].localeCompare(b[0])), P = Object.entries(learn.pa);
+  if(!M.length && !P.length) return '';
+  const nm = p => (apps.find(a => a.pkg === p) || {}).app || p;
+  const opt = (type, cur) => cfg.cats[type].filter(c => !c.hidden || c.id === cur).map(c => `<option value="${c.id}"${c.id === cur ? ' selected' : ''}>${c.icon} ${esc(c.name)}</option>`).join('');
+  return `<details class="ln-weak"><summary>學到的規則（${M.length + P.length}）</summary>
+    ${M.map(([k, v]) => `<div class="ln-rule"><b>${esc(k)}</b><select data-k="${esc(k)}" onchange="_lnRuleCat(this.dataset.k,this.value)">${opt(v.type === 'in' ? 'in' : 'out', v.cat)}</select><button class="ld-x" data-k="${esc(k)}" onclick="_lnRuleDel('m',this.dataset.k)" aria-label="刪除">✕</button></div>`).join('')}
+    ${P.map(([k, v]) => `<div class="ln-rule"><b>${esc(nm(k))}</b><span>→ ${esc(_ldAcc(cfg, v).name)}</span><button class="ld-x" data-k="${esc(k)}" onclick="_lnRuleDel('pa',this.dataset.k)" aria-label="刪除">✕</button></div>`).join('')}
+    <div class="gc-dim">刪掉的規則，下次記帳時會重新學你選的。</div></details>`;
+}
+async function _lnRuleCat(k, cat){ const L = await _lnLearn(); if(L.m[k]){ L.m[k].cat = cat; await _lnSaveLearn(L); toast('已更新'); } }
+async function _lnRuleDel(kind, k){ const L = await _lnLearn(); delete L[kind][k]; await _lnSaveLearn(L); lnSettings(); }
 async function _lnToggleApp(pkg, on){
   const P = _lnPlug(); if(!P) return;
   const s = new Set(_LN.pkgs); on ? s.add(pkg) : s.delete(pkg);

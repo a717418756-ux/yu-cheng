@@ -1008,6 +1008,7 @@ a.zpanel-row{text-decoration:none;color:inherit}
 .ss-v small{color:var(--t2)}
 .ss-none{color:var(--t2)}
 .ss-btn{background:none;border:1px solid var(--bd);color:var(--acc);border-radius:6px;padding:1px 8px;font-size:11px;cursor:pointer;margin-left:6px;font-family:inherit}
+.ss-auto{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 
 /* ══ YouTube（v4.53）：App 內搜尋、官方播放器、收進影音庫 ══════════ */
 .yt-logo{ display:inline-flex; align-items:center; justify-content:center; width:26px; height:18px;
@@ -1400,3 +1401,8 @@ a.zpanel-row{text-decoration:none;color:inherit}
   .vv:not(.vv-fs) .vv-stage{ flex:1; aspect-ratio:auto; max-height:none; height:100%; }
   .vv:not(.vv-fs) .vv-info{ flex:none; width:360px; }
 }
+/* v4.89 播放清單 */
+.media-pl-card{flex:0 0 auto;width:118px;padding:12px 10px;border-radius:12px;background:linear-gradient(135deg,rgba(110,168,254,.16),rgba(154,126,219,.14));border:1px solid var(--bd);cursor:pointer}
+.media-pl-ic{font-size:24px}
+.media-pl-n{font-size:13px;font-weight:700;color:var(--t0);margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.media-pl-c{font-size:11px;color:var(--t2);margin-top:2px}

@@ -216,6 +216,7 @@ async function renderMedia(){
     showSkeleton('media-list', 5);  // 載入前先顯示骨架屏
     _M.page     = 0;
     _M.allMedia = await _getMediaMetaList();
+    await _mlGet();
     _renderMediaPage();
   }catch(e){ logError('renderMedia',e); }
 }
@@ -366,6 +367,9 @@ function _renderMediaPage(){
   const yts = [...all].filter(m=>m.ytId).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
 
   if(recent.length) el.appendChild(_mkHScrollSection('最近播放','recent',recent, false));
+  el.appendChild(_mkListSection());   // v4.89 我的播放清單
+  const top = all.filter(m=>(m.playCount||0)>=2).sort((a,b)=>(b.playCount||0)-(a.playCount||0)).slice(0,10);
+  if(top.length>=3) el.appendChild(_mkHScrollSection('最常播放','top',top, false));
   el.appendChild(_mkHScrollSection('收藏','fav',favs));  // 無收藏也顯示（空狀態）
   if(videos.length) el.appendChild(_mkHScrollSection('影片','video',videos,true,true));
   if(audios.length) el.appendChild(_mkHScrollSection('音頻','audio',audios));
@@ -377,6 +381,71 @@ function _renderMediaPage(){
 // ════════════════════════════════════════════════════════════
 // 【影音庫：首頁橫向捲動卡片】
 // ════════════════════════════════════════════════════════════
+// ── v4.89 自訂播放清單（settings media_lists：[{id,name,ids}]，跟著備份）──
+//   從清單裡播音樂：連播順序＝清單順序（playAudio 用 _mlItems）。刪除影音時清單裡找不到的自動略過。
+let _mlCache = null;
+async function _mlGet(){ return _mlCache || (_mlCache = (await getSetting('media_lists', [])) || []); }
+async function _mlSave(L){ _mlCache = L; await setSetting('media_lists', L); }
+function _mlItems(){
+  const t = String(_M.expandMode || ''); if(!t.startsWith('pl:')) return null;
+  const pl = (_mlCache || []).find(p => p.id === t.slice(3)); if(!pl) return [];
+  const by = new Map(_M.allMedia.map(m => [m.id, m]));
+  return pl.ids.map(id => by.get(id)).filter(Boolean);
+}
+function _mkListSection(){
+  const wrap = document.createElement('div');
+  wrap.className = 'media-sec-wrap';
+  const L = _mlCache || [], by = new Set(_M.allMedia.map(m => m.id));
+  wrap.innerHTML = `<div class="media-sec-hd-row"><div class="media-sec-hd-big">我的清單</div><button class="media-sec-more" onclick="mediaListNew()">＋ 新清單</button></div>`
+    + (L.length ? `<div class="media-hscroll-row">${L.map(p => `<div class="media-pl-card" onclick="_openExpandMode('pl:${esc(p.id)}')">
+        <div class="media-pl-ic">🎶</div><div class="media-pl-n">${esc(p.name)}</div><div class="media-pl-c">${p.ids.filter(i => by.has(i)).length} 首</div></div>`).join('')}</div>`
+      : '<div class="media-empty-sec">把常聽的歌組成清單（讀書、運動…）：歌曲旁的 🎶 加入</div>');
+  return wrap;
+}
+async function mediaListNew(addId){
+  const name = (await askInput('新增播放清單', '清單名稱', '', { okText:'建立', placeholder:'讀書背景音樂' }) || '').trim();
+  if(!name) return;
+  const L = [...await _mlGet(), { id:Date.now().toString(36), name, ids:addId ? [addId] : [] }];
+  await _mlSave(L);
+  toast(addId ? '已建立「' + name + '」並加入' : '已建立「' + name + '」');
+  if(addId) mediaAddToList(addId); else _renderMediaPage();
+}
+async function mediaAddToList(id){
+  const L = await _mlGet(), m = _M.allMedia.find(x => x.id === id);
+  _ldSheet('ml-add', '🎶 加到播放清單', `<div class="lp-note" style="margin-bottom:6px">${esc(m?.title || '')}</div>`
+    + L.map(p => `<label class="ld-row"><input type="checkbox" ${p.ids.includes(id) ? 'checked' : ''} onchange="_mlToggle('${esc(p.id)}',${id},this.checked)">
+      <span class="ld-tx"><b>${esc(p.name)}</b><small>${p.ids.length} 首</small></span></label>`).join('')
+    + `<button class="btn bg bw" style="margin-top:10px" onclick="document.getElementById('ml-add').remove();mediaListNew(${id})">＋ 新清單</button>`);
+}
+async function _mlToggle(pid, id, on){
+  const L = await _mlGet(), p = L.find(x => x.id === pid); if(!p) return;
+  p.ids = on ? (p.ids.includes(id) ? p.ids : [...p.ids, id]) : p.ids.filter(x => x !== id);
+  await _mlSave(L);
+  toast(on ? '已加入「' + p.name + '」' : '已從「' + p.name + '」移除');
+  if(_M.expandMode === 'pl:' + pid) _renderMediaPage();
+}
+async function mediaListMenu(pid){
+  const L = await _mlGet(), p = L.find(x => x.id === pid); if(!p) return;
+  _ldSheet('ml-menu', '🎶 ' + esc(p.name), `<div class="ld-row" onclick="document.getElementById('ml-menu').remove();_mlRename('${esc(pid)}')"><span class="ld-ic">✏️</span><span class="ld-tx"><b>改名稱</b></span></div>
+    <div class="ld-row" onclick="document.getElementById('ml-menu').remove();_mlDel('${esc(pid)}')"><span class="ld-ic">🗑</span><span class="ld-tx"><b>刪除清單</b><small>只刪清單，歌曲、影片本身不會刪</small></span></div>
+    <div class="lp-note" style="margin-top:6px">要移出某一首：按那首旁邊的 🎶 取消勾選。</div>`);
+}
+async function _mlRename(pid){
+  const L = await _mlGet(), p = L.find(x => x.id === pid); if(!p) return;
+  const n = (await askInput('改清單名稱', '', p.name, { okText:'確定' }) || '').trim();
+  if(!n) return; p.name = n; await _mlSave(L); _renderMediaPage();
+}
+async function _mlDel(pid){
+  const L = await _mlGet(), p = L.find(x => x.id === pid); if(!p) return;
+  if(!await askConfirm('刪除清單', '刪除「' + p.name + '」？歌曲、影片本身不會刪。', '刪除')) return;
+  await _mlSave(L.filter(x => x.id !== pid));
+  _closeExpandMode();
+}
+function mediaListPlay(){
+  const it = _mlItems() || [], a = it.find(m => m.type === 'audio');
+  if(a) playAudio(a.id); else if(it[0]) playVideo(it[0].id); else toast('清單是空的');
+}
+
 function _mkHScrollSection(title, type, items, showMore=true, featured=false){
   // 外層 wrap 負責底部分隔線
   const wrap = document.createElement('div');
@@ -532,7 +601,14 @@ function _renderExpandMode(el){
     title='YouTube';
   } else if(type==='search'){
     title=`搜尋「${_M.kw}」`;
+  } else if(type==='top'){
+    items=items.filter(m=>(m.playCount||0)>=2).sort((a,b)=>(b.playCount||0)-(a.playCount||0)).slice(0,30);
+    title='最常播放';
+  } else if(String(type).startsWith('pl:')){
+    items=_mlItems();
+    title='🎶 '+(((_mlCache||[]).find(p=>p.id===type.slice(3))||{}).name||'清單');
   }
+  const isPl = String(type).startsWith('pl:');
   // 套用搜尋關鍵字（所有模式）
   if(_M.kw){
     const kw=_M.kw.toLowerCase();
@@ -568,7 +644,13 @@ function _renderExpandMode(el){
     // 中間：標題改為主旨
     hdTitle.textContent = title;
     // 右側：批量刪除（新增按鈕前面）
-    if(!isSearchMode){
+    if(isPl){   // 清單：⋯（改名、刪除），不給批量刪除（會刪到影音本身）
+      const mb = document.createElement('button');
+      mb.id='expand-bulk-btn'; mb.className='hd-btn bg'; mb.textContent='⋯'; mb.setAttribute('aria-label','清單選單');
+      mb.onclick=()=>mediaListMenu(type.slice(3));
+      hdRight.insertBefore(mb, hdRight.firstChild);
+    }
+    else if(!isSearchMode){
       const bulkBtn = document.createElement('button');
       bulkBtn.id='expand-bulk-btn';
       bulkBtn.className='hd-btn red';
@@ -610,6 +692,20 @@ function _renderExpandMode(el){
     b.onclick=()=>openYtSearch(_M.kw);
     b.innerHTML=`<span class="yt-logo">▶</span><span>在 YouTube 搜尋「${esc(_M.kw)}」</span><span class="yt-entry-go">›</span>`;
     el.appendChild(b);
+  }
+
+  // v4.89 清單：全部播放＋依清單順序列出（音樂一列一首、影片卡片），不分頁
+  if(isPl){
+    const pb=document.createElement('button');
+    pb.className='btn bp bw'; pb.style.margin='4px 12px 8px'; pb.style.width='calc(100% - 24px)';
+    pb.textContent='▶ 全部播放'; pb.onclick=mediaListPlay;
+    if(items.length) el.appendChild(pb);
+    const au=items.filter(m=>m.type==='audio'), vi=items.filter(m=>m.type!=='audio');
+    if(au.length){ const l=document.createElement('div'); l.className='media-audio-list'; au.forEach((m,i)=>l.appendChild(_mkAudioRow(m,i))); el.appendChild(l); }
+    if(vi.length){ const g=document.createElement('div'); g.className='media-video-grid'; vi.forEach(m=>g.appendChild(_mkVideoCard(m))); el.appendChild(g); }
+    if(!items.length) el.insertAdjacentHTML('beforeend','<div class="media-empty-sec">清單是空的：歌曲旁的 🎶、影片選單的「加到播放清單」可以加入</div>');
+    setTimeout(()=>_fillMediaThumbs(el), 0);
+    return;
   }
 
   // ── 分頁：每頁 10 筆 ──
@@ -813,7 +909,7 @@ function _mkVideoCard(m){
       <button class="mv-fav-btn${m.favorite?' on':''}"
         onclick="toggleMediaFav(${m.id},this)">${m.favorite?'★':'☆'}</button>
     </div>
-    <div class="mvc-cat">${esc(m.category||'')}${m.ytId&&m.lastPos>5?(m.category?' · ':'')+'看到 '+_fmtDur(m.lastPos):''} <button class="yt-edit-mini" onclick="event.stopPropagation();editMediaInfo(${m.id})" aria-label="編輯名稱、分類">✎</button></div>`;
+    <div class="mvc-cat">${esc(m.category||'')}${m.ytId&&m.lastPos>5?(m.category?' · ':'')+'看到 '+_fmtDur(m.lastPos):''} <button class="yt-edit-mini" onclick="event.stopPropagation();editMediaInfo(${m.id})" aria-label="編輯名稱、分類">✎</button><button class="yt-edit-mini" onclick="event.stopPropagation();mediaAddToList(${m.id})" aria-label="加到播放清單">🎶</button></div>`;
   return div;
 }
 
@@ -840,6 +936,7 @@ function _mkAudioRow(m,i){
       ${dur?`<span class="mar-dur">${dur}</span>`:''}
       <button class="mv-fav-btn${m.favorite?' on':''}"
         onclick="toggleMediaFav(${m.id},this)">${m.favorite?'★':'☆'}</button>
+      <button class="mar-more" onclick="mediaAddToList(${m.id})" title="加到播放清單" aria-label="加到播放清單">🎶</button>
       <button class="mar-more" onclick="${m.ytId?`ytEditItem(${m.id})`:`openMediaDetail(${m.id})`}">⋯</button>
     </div>`;
   return div;
@@ -856,7 +953,7 @@ async function playAudio(id){
   if(!meta) return;
 
   // 建立播放列表（同頁面所有音頻，按顯示順序）
-  const audioList=_filteredMedia().filter(m=>m.type==='audio');
+  const audioList=(_mlItems() || _filteredMedia()).filter(m=>m.type==='audio');   // v4.89 從清單播：照清單順序
   _M.playlist=audioList;
   _M.playIdx =audioList.findIndex(m=>m.id===id);
   _M.nowId   =id;
@@ -1968,6 +2065,11 @@ async function _openVideoMenu(id, btn){
         color:${_favClr};font-size:14px;cursor:pointer;display:flex;align-items:center;gap:12px">
         <span id="vvp-menu-fav-icon" style="font-size:18px">${_m?.favorite?'♥':'♡'}</span>
         <span id="vvp-menu-fav-lbl">${_favTxt}</span>
+      </button>
+      <button onclick="document.getElementById('video-menu-sheet').remove();mediaAddToList(${id})"
+        style="width:100%;padding:14px 20px;text-align:left;background:none;border:none;
+        color:var(--t0);font-size:14px;cursor:pointer;display:flex;align-items:center;gap:12px">
+        <span style="font-size:18px">🎶</span>加到播放清單
       </button>
       <div style="height:1px;background:rgba(255,255,255,0.06);margin:4px 0"></div>
         <button onclick="document.getElementById('video-menu-sheet').remove();editMediaInfo(${id})"

@@ -86,6 +86,8 @@ async function renderFitness(){
       ${balance > 0 ? '攝取大於消耗，呈熱量盈餘' : balance < 0 ? '消耗大於攝取，呈熱量赤字' : '收支平衡'}
     </div>
 
+    ${await _fitGoalTrend(d, hcOn)}
+
     ${H ? await _fitHcHtml() : `<!-- 資料來源提示（開啟健康 App 功能已移至頂部按鈕）-->
     <div class="fit-source">
       <div class="fit-source-row">
@@ -98,6 +100,31 @@ async function renderFitness(){
 
     <!-- 手動記錄改為雙擊卡片編輯，已移除底部輸入區 -->
   `;
+}
+
+// v4.89 每日目標（settings fit_goals：{steps, min}，預設 8000 步、30 分）＋近 30 天走勢（healthLogs 只留 30 天）
+const _FIT_M = { steps:['👟 步數', '步'], activeMin:['🏃 運動', '分'], burned:['🔥 消耗', 'kcal'], intake:['🍽️ 攝取', 'kcal'] };
+let _fitTrendKey = 'steps';
+async function _fitGoalTrend(d, hcOn){
+  const g = { steps:8000, min:30, ...(await getSetting('fit_goals', {}).catch(() => ({})) || {}) };
+  const ring = (v, goal, lab, unit, k) => { const p = goal ? Math.min(1, v / goal) : 0, C = 2 * Math.PI * 26;
+    return `<button class="fit-ring" onclick="fitGoalEdit('${k}')" title="點一下改目標"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="bg"/>
+      <circle cx="32" cy="32" r="26" class="fg${p >= 1 ? ' ok' : ''}" stroke-dasharray="${(p * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
+      <span><b>${Math.round(p * 100)}%</b><small>${lab} ${v}／${goal}${unit}</small></span></button>`; };
+  const rows = new Map((await da('healthLogs').catch(() => [])).map(r => [r.id, hcOn && r.hc ? { ...r, ...r.hc } : r]));
+  const ks = Array.from({ length:30 }, (_, i) => { const x = new Date(); x.setDate(x.getDate() - 29 + i); return ymd(x); });
+  const k = _fitTrendKey, v = ks.map(x => +((rows.get(x) || {})[k]) || 0), mx = Math.max(1, ...v), has = v.filter(x => x > 0);
+  return `<div class="fit-goals">${ring(d.steps || 0, g.steps, '步數', '', 'steps')}${ring(d.activeMin || 0, g.min, '運動', '分', 'min')}</div>
+    <div class="fit-trend"><div class="fit-trend-tabs">${Object.entries(_FIT_M).map(([m, [t]]) => `<button class="${m === k ? 'on' : ''}" onclick="fitTrend('${m}')">${t}</button>`).join('')}</div>
+      <div class="fit-trend-bars">${v.map((x, i) => `<i style="height:${Math.round(x / mx * 100)}%"${k === 'steps' && x >= g.steps || k === 'activeMin' && x >= g.min ? ' class="ok"' : ''} title="${ks[i]} ${x}"></i>`).join('')}</div>
+      <div class="fit-trend-ax"><span>${ks[0].slice(5)}</span><span>近 30 天${has.length ? '・平均 ' + Math.round(has.reduce((a, b) => a + b, 0) / has.length) + ' ' + _FIT_M[k][1] : ''}</span><span>今天</span></div></div>`;
+}
+function fitTrend(k){ _fitTrendKey = k; renderFitness(); }
+async function fitGoalEdit(k){
+  const g = { steps:8000, min:30, ...(await getSetting('fit_goals', {}) || {}) };
+  const v = await askInput(k === 'steps' ? '每日步數目標' : '每日運動目標（分鐘）', '', String(g[k]), { okText:'確定' });
+  if(v == null || !(+v > 0)) return;
+  g[k] = Math.round(+v); await setSetting('fit_goals', g); renderFitness();
 }
 
 // 熱量拆解（和三星健康的「總計燃燒／活動消耗／健身」對得起來）

@@ -107,7 +107,20 @@ async function renderDtask(){
     <div class="dtask-flexrow">
       <div class="dtask-ring-col">${ringHtml}</div>
       <div class="dtask-tasks">${tasksHtml}</div>
-    </div>`;
+    </div>${await _dtaskGrid(pct / 100)}`;
+}
+
+// v4.89 近 30 天達成格＋全達成連續天數（今天用目前進度；今天還沒全完成不中斷，從昨天往回算）
+async function _dtaskGrid(todayR){
+  const hist = await _getDtaskHistory(), cells = [];
+  let streak = 0, run = true;
+  for(let i = 0; i < 30; i++){
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const k = ymd(d), r = i === 0 ? todayR : hist[k]?.r;
+    cells.unshift(`<i class="dtg${r >= 1 ? ' full' : r >= 0.5 ? ' half' : r > 0 ? ' low' : ''}" title="${k}${r != null ? '・' + Math.round(r * 100) + '%' : ''}"></i>`);
+    if(run){ if(r >= 1) streak++; else if(i) run = false; }
+  }
+  return `<div class="dtask-grid"><span>${streak >= 2 ? '🔥 連續全達成 ' + streak + ' 天' : '近 30 天'}</span><div>${cells.join('')}</div></div>`;
 }
 
 function _esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }

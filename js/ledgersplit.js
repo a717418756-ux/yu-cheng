@@ -264,6 +264,7 @@ async function spExp(tid, eid, pre){
     <div id="sp-ratebox"></div>
     <div id="sp-catbox"></div>
     <div class="ld-row2"><label><span>日期</span><input type="date" id="sp-date" value="${e.date}"></label></div>
+    <div class="sp-ph" id="sp-ph"></div>
     <details class="spl-how" id="sp-how"><summary><span id="sp-howt"></span><b>改</b></summary>
       <div class="gc-h">誰付的</div><div id="sp-paybox"></div>
       <div class="gc-h">分給誰</div>
@@ -281,10 +282,28 @@ async function spExp(tid, eid, pre){
     const cfg = await _ldCfg(), a0 = (t.payAcc || {})[old ? old.id : ''] || (pre && pre.acc) || t.acc;
     ov._accs = cfg.accs.filter(a => (!a.hidden || a.id === a0) && a.id !== _SP_ACC); ov._acc = a0;
   }
+  ov._ph = old ? await getSetting('sp_ph_' + old.id, '') : ''; ov._ph0 = ov._ph; _spPhR();
   _spRenderRate(); await _spRenderCats(); _spRenderPay(); _spRenderSplit(); _spEdPrev();
   if(!old) setTimeout(() => document.getElementById(pre ? 'sp-amt' : 'sp-ti')?.focus(), 80);
 }
 const _spOv = () => document.getElementById('sp-ed');
+// v4.89 收據照片：縮到長邊 1000px、JPEG，存 settings 'sp_ph_帳目id'；只存這支手機（不進雲端備份、不分享給朋友）
+function _spPhR(){
+  const ov = _spOv(), el = document.getElementById('sp-ph'); if(!ov || !el) return;
+  el.innerHTML = ov._ph ? `<img src="${ov._ph}" alt="收據" onclick="_spPhView()"><button class="spl-link-btn" onclick="_spPhSet('')">移除照片</button>`
+    : `<label class="spl-link-btn">📷 收據照片<input type="file" accept="image/*" hidden onchange="_spPhPick(this.files[0])"></label><small>只存這支手機</small>`;
+}
+async function _spPhPick(f){
+  if(!f) return;
+  try{
+    const img = await createImageBitmap(f), k = Math.min(1, 1000 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    _spPhSet(c.toDataURL('image/jpeg', 0.7));
+  }catch(e){ toast('照片讀不到：' + e.message); }
+}
+function _spPhSet(v){ const ov = _spOv(); if(ov){ ov._ph = v; _spPhR(); } }
+function _spPhView(){ const ov = _spOv(); if(ov && ov._ph) _ldSheet('sp-phv', '收據', `<img src="${ov._ph}" alt="收據" style="width:100%;border-radius:8px">`, true); }
 // 把畫面上的值讀回草稿
 function _spEdRead(){
   const ov = _spOv(); if(!ov || !ov._e) return null;
@@ -442,6 +461,7 @@ async function _spExpSave(){
   if(i >= 0){ if(ov._old && ov._old.by) out.by = ov._old.by; t.exps[i] = out; } else t.exps.push(out);
   if(typeof _shMark === 'function') _shMark(t, out.id);
   if(ov._acc){ t.payAcc = t.payAcc || {}; t.payAcc[out.id] = ov._acc; }
+  if(ov._ph !== ov._ph0) await (ov._ph ? setSetting('sp_ph_' + out.id, ov._ph) : dd('settings', 'sp_ph_' + out.id).catch(() => {}));
   await _spSave();
   if(typeof _shSoon === 'function') _shSoon(t.id);
   ov.remove();
@@ -454,6 +474,7 @@ async function _spExpDel(tid, eid){
   const t = _spT(tid); t.exps = t.exps.filter(x => x.id !== eid); t.at = Date.now();
   if(typeof _shMark === 'function') _shMark(t, eid, true);
   if(t.payAcc) delete t.payAcc[eid];
+  dd('settings', 'sp_ph_' + eid).catch(() => {});
   await _spSave(); _spOv()?.remove(); spTrip(tid);
   if(typeof _shSoon === 'function') _shSoon(tid);
   _spAuto(tid);

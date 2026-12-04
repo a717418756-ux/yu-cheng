@@ -532,3 +532,16 @@
 #pg-books.book-drop{ outline:3px dashed rgba(255,200,110,.6); outline-offset:-10px; }
 #pg-books.book-drop::after{ content:'放開就匯入這些書'; position:fixed; left:50%; top:45%; transform:translate(-50%,-50%); z-index:50; pointer-events:none;
   padding:14px 22px; border-radius:14px; background:rgba(20,12,6,.92); color:#ffd58a; font-size:16px; font-weight:700; }
+
+/* v4.89 閱讀統計 */
+.shelf-stat-btn{align-self:flex-start;margin-top:8px;background:none;border:1px solid var(--bd);color:var(--t1);border-radius:16px;padding:6px 12px;font-size:12px;font-family:inherit;cursor:pointer}
+.bks-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.bks-sum div{background:var(--bg2);border-radius:var(--rs);padding:10px 6px;text-align:center}
+.bks-sum b{display:block;font-size:14px;color:var(--t0)}
+.bks-sum small{font-size:10.5px;color:var(--t2)}
+.bks-bars{display:flex;align-items:flex-end;gap:2px;height:70px}
+.bks-bars i{flex:1;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0;opacity:.75}
+.bks-ax{display:flex;justify-content:space-between;font-size:10.5px;color:var(--t2);margin-top:3px}
+.bks-goal{height:8px;background:var(--bg3);border-radius:4px;overflow:hidden;margin-top:6px}
+.bks-goal i{display:block;height:8px;background:var(--grn)}
+.bks-done{font-size:12px;color:var(--t2);line-height:1.6;margin-top:6px}

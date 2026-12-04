@@ -592,7 +592,7 @@ function _rCard(d){
     '<option value="' + ch.id + '"' + (ch.id===_cur.cardCh?' selected':'') + '>' + esc(ch.title) + '</option>').join('');
   let h = '<div class="mem-tools"><select class="mem-sel" data-act="cardch">' + chOpts + '</select>' +
     '<button class="btn ' + (_cur.cardOnlyWeak?'bp':'bg') + '" data-act="weak">只看未熟</button></div>' +
-    '<div class="mem-prog">已熟 ' + known + ' ／ ' + (d.cards||[]).length + ' 張（連續答對 2 次算熟；答錯就重來）</div>';
+    '<div class="mem-prog">已熟 ' + known + ' ／ ' + (d.cards||[]).length + ' 張（連續答對 2 次算熟；翻過的卡會排進首頁「卡片複習」）</div>';
   if(!pool.length) return h + '<div class="mem-empty">這個範圍都熟了 🎉</div>';
   if(_cur.cardIdx >= pool.length) _cur.cardIdx = 0;
   const c = pool[_cur.cardIdx];
@@ -619,12 +619,38 @@ function _markCard(ok){
   const st = p[k] || (p[k] = { ok:0, ng:0 });
   if(ok){ st.ok = (st.ok||0) + 1; st.ng = 0; } else { st.ng = (st.ng||0) + 1; st.ok = 0; }
   st.t = Date.now();
+  try{ st.f = ycCardNext(st.f, ok ? 3 : 1); }catch(e){ logError('memCardFsrs', e); }   // v4.89 翻過的閃卡進卡片複習
   _saveProg();
   _cur.cardFlip = false;
   // 只看未熟時，剛熟的那張會從清單消失，索引不用前進
   const stillIn = _cardPool(d).includes(c);
   if(stillIn) _cur.cardIdx++;
   _renderBody();
+}
+
+// v4.89 卡片複習（cards.js）：翻過的閃卡用 FSRS 排程，到期的跟單字一起複習。
+//   v4.89 以前翻過、還沒有排程的：記得的照「記得」、不熟的照「忘了」排一次。
+async function memCardsDue(){
+  await _loadProg(); await _loadIndex();
+  const out = []; let seeded = false;
+  for(const s of _index.subjects){
+    const p = _prog[s.id]; if(!p) continue;
+    let d; try{ d = await _loadSubj(s.id); }catch(e){ continue; }
+    const byKey = new Map((d.cards || []).map(c => [_cardKey(c), c]));
+    for(const [k, st] of Object.entries(p)){
+      const c = byKey.get(k); if(!c) continue;
+      if(!st.f){ try{ st.f = ycCardNext(null, st.ok ? 3 : 1); seeded = true; }catch(e){ continue; } }
+      if(ycCardDue(st.f)) out.push({ sid:s.id, sname:s.name, key:k, q:c.q, a:c.a, ref:c.ref || '', f:st.f });
+    }
+  }
+  if(seeded) _saveProg();
+  return out;
+}
+function memRateCard(sid, key, r){
+  const st = ((_prog || {})[sid] || {})[key]; if(!st) return;
+  if(r > 1){ st.ok = (st.ok||0) + 1; st.ng = 0; } else { st.ng = (st.ng||0) + 1; st.ok = 0; }
+  st.t = Date.now(); st.f = ycCardNext(st.f, r);
+  _saveProg();
 }
 
 // ════════ 🆕 修法 ════════
@@ -982,6 +1008,6 @@ function _clearSearch(){
   if(inp && inp.value) inp.value = '';
 }
 
-const Memory = { renderMemory, memSearch, openMemoryAt, memoryKeys, examStats, kdOldScope, kdIncOld, kdSetIncOld, kdSrScope, kdIncSr, kdSetIncSr };
+const Memory = { memParseRefs:parseRefs, memCardsDue, memRateCard, renderMemory, memSearch, openMemoryAt, memoryKeys, examStats, kdOldScope, kdIncOld, kdSetIncOld, kdSrScope, kdIncSr, kdSetIncSr };
 Object.assign(window, Memory);
 })();

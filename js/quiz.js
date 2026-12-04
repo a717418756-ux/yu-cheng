@@ -21,10 +21,11 @@ let _lastMock = null;         // 模擬考設定（再考一次沿用）
 // ════════════════════════════════════════════════════════════
 // 【答題：啟動與題目池】
 // ════════════════════════════════════════════════════════════
+const _noReviewMsg = qs => reviewCap() && qs.some(q => isReviewDue(q)) ? '今天的複習已做完（每日上限 ' + reviewCap() + ' 題），剩下的明天再做' : '今日沒有到期的題目';
 async function startQ(mode){  try{
   if(await _resumeIfAny(mode)) return;
   const pool = await getPriorityPool(mode);
-  if(!pool.length){ toast(mode==='wrong' ? '目前沒有錯題' : mode==='danger' ? '目前沒有危險題' : mode==='review' ? '今日沒有到期的題目' : '目前沒有題目'); return; }
+  if(!pool.length){ toast(mode==='wrong' ? '目前沒有錯題' : mode==='danger' ? '目前沒有危險題' : mode==='review' ? _noReviewMsg(await da('questions')) : '目前沒有題目'); return; }
   startQWithPool(pool, mode);
   }catch(e){ logError('startQ', e); }}
 
@@ -133,7 +134,7 @@ function startMockExam(){  try{
     if(!_mockPapers.length){ mockKind('rand'); document.querySelector('#mk-kind [data-kind="paper"]')?.setAttribute('disabled', ''); }
     else mockFill('init');
     const hb = document.getElementById('mk-hist');
-    if(hb && hist && hist.length) hb.innerHTML = '<div class="mk-hist-t">最近成績</div>' + hist.slice(-5).reverse().map(h=>
+    if(hb && hist && hist.length) hb.innerHTML = '<div class="mk-hist-t">最近成績</div>' + (window._mkSpark ? _mkSpark(hist) : '') + hist.slice(-5).reverse().map(h=>
       '<div class="mk-hist-r"><span class="mk-hist-d">'+esc(String(h.at||'').slice(5))+'</span><span class="mk-hist-n">'+esc(h.title||'')+'</span>'
       + '<b>'+esc(String(h.score))+'</b><small>分</small></div>').join('');
   }).catch(e=>logError('startMockExam.fill', e));
@@ -398,7 +399,7 @@ function renderQCard(){
     S.quiz._selected = new Set();
     // 題型提示
     const hintEl = document.getElementById('q-type-hint');
-    if(hintEl) hintEl.textContent = isMulti ? '🔢 複選題（可選多個）' : '☑ 單選題';
+    if(hintEl){ hintEl.textContent = isMulti ? '🔢 複選題（可選多個）' : '☑ 單選題'; hintEl.classList.remove('q-over'); }
     // 選項隨機排列：只在新題目（尚未作答）時決定順序，作答後重畫沿用同一組
     if(!S.quiz.ans && !_ordOf(qu) && _shufOk(qu)){
       const k = Object.keys(qu.options||{});
@@ -543,6 +544,7 @@ async function ansQ(sel){  try{
       confidence: hesitant ? 'low' : 'normal',
       wrongReason: correct ? '' : '未知'
     };
+    if(S.quiz.mode === 'review') at.rv = 1;   // v4.89 每日複習上限用
     at.id = await dp('attempts', at);
     S.quiz._at = at;
   }
@@ -707,6 +709,7 @@ function _afterAnswer(qu){
     [qu.year, qu.exam].filter(Boolean).join(' '),
     (qu.subject||'') + (qu.num ? ' 第'+qu.num+'題' : '')
   ].map(s => s.trim()).filter(Boolean).join('｜');
+  _histLine(qu);
   _saveResume();
   document.getElementById('qmulti-confirm')?.classList.add('hide');
   document.getElementById('qnxt').classList.remove('hide');
@@ -721,6 +724,17 @@ function _afterAnswer(qu){
   _showQResearch(qu);
 }
 
+// v4.89 出處後面加「第幾次做、以前答對幾次」（不含這次）
+async function _histLine(qu){
+  if(isVirtualQ(qu) || qu.type !== 'mc') return;
+  try{
+    const me = S.quiz._at && S.quiz._at.qid === qu.id ? S.quiz._at.id : null;
+    const a = _atsOf(await da('attempts'), qu.id).filter(x => (x.correct === true || x.correct === false) && (me == null || x.id !== me));
+    const prev = a.length, ok = a.filter(x => x.correct).length;
+    const el = document.getElementById('qmeta');
+    if(el && S.quiz.q[S.quiz.idx] === qu) el.textContent += (el.textContent ? '｜' : '') + (prev ? '第 ' + (prev + 1) + ' 次・以前對 ' + ok + '／' + prev : '第一次做');
+  }catch(e){}
+}
 // ── 錯因標記：答錯後點一下原因，寫回這次作答紀錄（attempts.wrongReason）與題目（wrongWhy，分析頁統計與分類練習用）──
 const WRONG_WHY = ['觀念不會', '記錯數字或要件', '看錯題目', '二選一猜錯', '粗心'];
 function _showWhy(qu){
@@ -728,13 +742,29 @@ function _showWhy(qu){
   if(!el || isVirtualQ(qu)) return;
   el.style.display = '';
   el.innerHTML = '<span class="qwhy-t">這題錯在</span>' + WRONG_WHY.map(w=>'<button class="qwhy-b" data-why="'+w+'">'+w+'</button>').join('');
+  _stubLine(qu).then(h => { if(h && S.quiz.q[S.quiz.idx] === qu && el.isConnected) el.insertAdjacentHTML('beforeend', h); }).catch(()=>{});
+}
+// v4.89 頑固題：錯 4 次以上，提醒換個方式讀——相關法條原文、記憶樹裡的位置（進度已存，首頁可繼續練習）
+async function _stubLine(qu){
+  if((qu.wrongCount || 0) < 4) return '';
+  let key = '';
+  try{
+    if(window.memParseRefs && window.memoryKeys){
+      const ks = await memoryKeys();
+      key = (qu.relatedLaws || []).flatMap(x => memParseRefs(typeof x === 'string' ? x : (x && x.ref) || '')).map(r => r.key).find(k => k && ks.has(k)) || '';
+    }
+  }catch(e){}
+  return '<div class="qstub">🧱 頑固題：已錯 ' + qu.wrongCount + ' 次，換個方式讀'
+    + ((qu.relatedLaws || []).length ? '<button class="qwhy-b" data-stub="law">📖 相關法條</button>' : '')
+    + (key ? '<button class="qwhy-b" data-stub="' + esc(key) + '">🌳 記憶樹</button>' : '') + '</div>';
 }
 // 信心標記：答對後可標「猜對的」→ 寫入這次作答（confidence:'guess'）與題目（guessed），排進考前衝刺清單
 function _showSure(qu){
   const el = document.getElementById('qwhy');
   if(!el || isVirtualQ(qu)) return;
   el.style.display = '';
-  el.innerHTML = '<span class="qwhy-t">這題是</span><button class="qwhy-b" data-guess="1">🎲 猜對的</button><span class="qwhy-n">標記後會排進「考前衝刺」再練一次</span>';
+  el.innerHTML = '<span class="qwhy-t">這題是</span><button class="qwhy-b" data-guess="1">🎲 猜對的</button><button class="qwhy-b" data-easy="1">⚡ 很簡單</button>'
+    + '<span class="qwhy-n">猜對的：排進考前衝刺、提早複習；很簡單：下次隔久一點</span>';
 }
 // 申論自評：看完參考答案後自己評掌握程度（attempts.selfScore、題目 esSelf：2 掌握／1 部分／0 不會）
 const ES_SELF = [[2,'掌握'],[1,'部分'],[0,'不會']];
@@ -751,13 +781,16 @@ function _esTimerStart(qu){
   _esTimerStop();
   const t0 = Date.now(), h = document.getElementById('q-type-hint');
   const fmt = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const wc = () => { const n = (document.getElementById('qes-input')?.value || '').replace(/\s/g, '').length; return n ? '・' + n + ' 字' : ''; };
+  h?.classList.remove('q-over');
   const draw = () => {
     if(S.quiz.q[S.quiz.idx] !== qu || document.getElementById('qrevbtn')?.disabled || !document.getElementById('qstem')?.offsetParent){
       _esTimerStop();
-      if(h && S.quiz.q[S.quiz.idx] === qu) h.textContent = '✍️ 申論題・作答 ' + fmt(Date.now() - t0);
+      if(h && S.quiz.q[S.quiz.idx] === qu) h.textContent = '✍️ 申論題・作答 ' + fmt(Date.now() - t0) + wc();
       return;
     }
-    if(h) h.textContent = '✍️ 申論題・已用 ' + fmt(Date.now() - t0);
+    // v4.89 國考一題約 25 分鐘：超過變橘色；顯示已寫幾個字（不算空白）
+    if(h){ h.textContent = '✍️ 申論題・已用 ' + fmt(Date.now() - t0) + '／建議 25:00' + wc(); h.classList.toggle('q-over', Date.now() - t0 > 25 * 60000); }
   };
   draw(); _esTick = setInterval(draw, 1000);
 }
@@ -765,12 +798,17 @@ async function setWhy(btn){  try{
   const qu = S.quiz.q[S.quiz.idx], at = S.quiz._at, why = btn.dataset.why;
   if(!qu) return;
   const mine = at && at.qid === qu.id && at.id != null;
-  if(btn.dataset.guess){
-    const on = !btn.classList.contains('on');
-    btn.classList.toggle('on', on);
-    if(mine){ at.confidence = on ? 'guess' : 'normal'; await dp('attempts', at); }
-    if(on) qu.guessed = true; else delete qu.guessed;
-    reviewRescore(qu, S.quiz._fsrs, on);   // 猜對的＝「勉強」，下次複習提早
+  if(btn.dataset.stub){
+    if(btn.dataset.stub === 'law') document.getElementById('qlaw')?.scrollIntoView({ behavior:'smooth', block:'start' });
+    else { const k = btn.dataset.stub; exitQ(); window.openMemoryAt?.(k); }
+    return;
+  }
+  if(btn.dataset.guess || btn.dataset.easy){   // 猜對的、很簡單：二選一，再按一次取消
+    const on = !btn.classList.contains('on'), guess = !!btn.dataset.guess;
+    document.querySelectorAll('#qwhy [data-guess],#qwhy [data-easy]').forEach(b => b.classList.toggle('on', on && b === btn));
+    if(mine){ at.confidence = on && guess ? 'guess' : on ? 'easy' : 'normal'; await dp('attempts', at); }
+    if(on && guess) qu.guessed = true; else delete qu.guessed;
+    reviewRescore(qu, S.quiz._fsrs, on && guess, on && !guess);   // 猜對的＝勉強（提早），很簡單＝Easy（延後）
     await dp('questions', qu);
     return;
   }
@@ -1280,7 +1318,7 @@ async function confirmSubjPick(){  try{
   closeSubjPick();
   const pool = await getPriorityPool(_pickMode === 'esview' ? 'essay' : _pickMode, subjects, exams);
   if(!pool.length){
-    toast(_pickMode === 'review' ? '今日沒有到期的題目'
+    toast(_pickMode === 'review' ? _noReviewMsg(await da('questions'))
         : _pickMode === 'focus'  ? '沒有危險題或收藏題'
         : _pickMode.startsWith('es') ? '沒有符合的申論題' : '沒有題目');
     return;

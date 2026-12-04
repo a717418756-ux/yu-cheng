@@ -582,6 +582,7 @@ html{touch-action:manipulation}
 .plan-badge.danger{background:rgba(224,92,87,0.13);color:var(--red);border:1px solid rgba(224,92,87,0.2)}
 .plan-badge.newq  {background:rgba(110,168,254,0.11);color:var(--acc);border:1px solid rgba(110,168,254,0.18)}
 .plan-badge.time  {background:rgba(255,255,255,0.05);color:var(--t2);border:1px solid rgba(255,255,255,0.08)}
+.plan-badge.streak{background:rgba(224,92,87,0.12);color:#f08a5d;border:1px solid rgba(224,92,87,0.22)}
 /* 可點擊的任務 badge（v2.11.26）：游標 + 按壓回饋 */
 .plan-badge[role="button"]{ cursor:pointer; transition:transform var(--t-fast,.14s), filter var(--t-fast,.14s); }
 .plan-badge[role="button"]:active{ transform:scale(.94); filter:brightness(1.15); }
@@ -1169,6 +1170,13 @@ mark.lv-hit.cur{ background:#d4a438; color:#121212; }
 /* 勾選改用 SVG */
 .dtask-check svg{ width:14px; height:14px; }
 
+/* v4.89 近 30 天達成格 */
+.dtask-grid{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:11px; color:var(--t2); }
+.dtask-grid span{ flex:none; }
+.dtask-grid div{ flex:1; display:grid; grid-template-columns:repeat(30,1fr); gap:2px; }
+.dtg{ aspect-ratio:1; border-radius:2px; background:var(--bg3, rgba(128,128,128,.15)); }
+.dtg.low{ background:#f0a04b66; } .dtg.half{ background:#4caf7d99; } .dtg.full{ background:#e0a020; }
+
 /* ════ 【每日任務】佈局 v8：左圓環 右任務（單一乾淨方案）════ */
 .dtask-flexrow{
   display:flex !important;
@@ -1311,6 +1319,9 @@ mark.lv-hit.cur{ background:#d4a438; color:#121212; }
   transition:transform .1s;
 }
 .plan-event:active{ transform:scale(0.98); }
+.plan-ev-rs{ position:absolute; left:30%; right:30%; bottom:0; height:8px; cursor:ns-resize; }
+.plan-ev-rs::after{ content:''; position:absolute; left:50%; bottom:2px; width:22px; margin-left:-11px; height:3px; border-radius:2px; background:var(--t2); opacity:.45; }
+.plan-event.dragging{ z-index:5; opacity:.85; box-shadow:0 4px 14px rgba(0,0,0,.25); transition:none; touch-action:none; }
 .plan-event-time{ font-size:11px; color:var(--t2); font-variant-numeric:tabular-nums; line-height:1.3; }
 .plan-event-title{
   font-size:12px; font-weight:600; color:var(--t0); line-height:1.3;
@@ -2517,3 +2528,82 @@ html[data-layout="desktop"] #fab-wrap{
 .spl-tips{ display:flex; gap:8px; margin:0 0 8px; }
 .spl-tips button{ flex:1; border:1px dashed var(--bd); background:none; color:var(--t1); border-radius:10px; padding:8px 4px; font-size:13px; cursor:pointer; }
 .spl-fab{ position:sticky; bottom:14px; display:block; margin:10px 2px 0 auto; width:54px; height:54px; border-radius:50%; border:none; background:#6ea8fe; color:#0b1020; font-size:28px; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,0.35); cursor:pointer; z-index:2; }
+
+/* ══ v4.89 單字本、卡片複習（cards.js）══════════════════════════ */
+.vb-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--t2);margin-bottom:8px}
+.vb-hd span{flex:1;min-width:110px}
+.vb-q{margin-bottom:6px}
+.vb-row{display:flex;align-items:flex-start;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}
+.vb-tx{flex:1;min-width:0;font-size:13px;color:var(--t1);line-height:1.5}
+.vb-tx b{color:var(--t0);font-size:14px}
+.vb-tx i{font-style:normal;font-size:10px;color:var(--t2);border:1px solid var(--bd);border-radius:8px;padding:0 6px;margin-left:4px}
+.vb-tx i.vb-due{color:var(--org);border-color:var(--org)}
+.vb-tx i.vb-new{color:var(--acc);border-color:var(--acc)}
+.vb-tx span{display:block}
+.vb-tx small{display:block;color:var(--t2);font-size:11px}
+.vb-say,.vb-del{background:none;border:none;color:var(--t2);font-size:15px;min-width:36px;min-height:36px;cursor:pointer}
+.vb-selbar{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:900}
+.vb-selbar button{background:var(--acc);color:#111;border:none;border-radius:20px;padding:10px 18px;font-weight:700;font-size:14px;box-shadow:var(--sh-2);font-family:inherit}
+mark.eng-vw{background:rgba(212,164,56,.28);color:inherit;border-radius:3px;padding:0 1px}
+.cd-top{display:flex;justify-content:space-between;font-size:12px;color:var(--t2);margin-bottom:8px}
+.cd-card{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:22px 16px;min-height:180px;text-align:center;cursor:pointer;margin-bottom:12px}
+.cd-w{font-size:26px;font-weight:700;color:var(--t0)}
+.cd-q{font-size:16px;font-weight:600;color:var(--t0);line-height:1.6;text-align:left}
+.cd-a{margin-top:16px;padding-top:14px;border-top:1px dashed var(--bd);font-size:15px;color:var(--t0);line-height:1.7;text-align:left}
+.cd-ex{margin-top:8px;font-size:12px;color:var(--t2);line-height:1.6;text-align:left}
+.cd-hint{margin-top:26px;font-size:12px;color:var(--t2)}
+.cd-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cd-r{border:1px solid var(--bd);background:var(--bg3);color:var(--t0);border-radius:var(--rs);padding:9px 2px;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:2px}
+.cd-r b{font-size:13px}.cd-r small{font-size:10px;color:var(--t2)}
+.cd-r1 b{color:var(--red)}.cd-r2 b{color:var(--org)}.cd-r3 b{color:var(--grn)}.cd-r4 b{color:var(--acc)}
+.cd-done{text-align:center;font-size:18px;font-weight:700;color:var(--t0);padding:30px 0 18px}
+
+/* ══ v4.89 統計：複習預測、熟練度、模擬考走勢 ══════════════════ */
+.fc-meta{font-size:12.5px;color:var(--t1);margin-bottom:10px}
+.fc-meta b{color:#f08a5d;font-size:15px}
+.fc-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;align-items:end;height:96px}
+.fc-d{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:10.5px;color:var(--t2)}
+.fc-d b{color:var(--t1);font-size:11px}
+.fc-d i{display:block;width:70%;min-height:2px;background:var(--org);border-radius:3px 3px 0 0;opacity:.8}
+.fc-d:first-child i{background:var(--red)}
+.fc-sub-h{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--t1);margin:14px 0 6px;gap:8px}
+.fc-lg{font-size:10.5px;color:var(--t2);display:flex;align-items:center;gap:3px}
+.fc-lg i,.fc-st i{display:inline-block}
+.fc-lg i{width:8px;height:8px;border-radius:2px;margin-left:4px}
+.fc-sr{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px}
+.fc-sn{width:96px;flex-shrink:0;color:var(--t1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc-st{flex:1;display:flex;height:9px;border-radius:4px;overflow:hidden;background:var(--bg3)}
+.fc-st i{height:9px}
+.fc-sp{width:36px;text-align:right;color:var(--t2)}
+.fc-lg i.a,.fc-st i.a{background:var(--grn)} .fc-lg i.b,.fc-st i.b{background:var(--org)} .fc-lg i.c,.fc-st i.c{background:rgba(255,255,255,.12)}
+.mk-spark{width:100%;height:60px;display:block;margin:4px 0 6px}
+.mk-spark polyline{fill:none;stroke:var(--acc);stroke-width:2;vector-effect:non-scaling-stroke}
+.mk-spark circle{fill:var(--acc)}
+.mk-sp-60{stroke:rgba(255,255,255,.15);stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+
+/* ════ v4.89 記帳：月曆、信用卡週期、分帳收據、通知記帳規則 ════ */
+.ld-tools button.on{ background:rgba(110,168,254,.22); color:#6ea8fe; }
+.ld-cal{ display:grid; grid-template-columns:repeat(7,1fr); gap:3px; margin:8px 0 6px; }
+.ld-cal b{ font-size:11px; font-weight:500; color:var(--t2); text-align:center; }
+.ld-cal i{ font-style:normal; min-height:40px; border-radius:6px; padding:3px 2px; text-align:center; background:rgba(239,122,158,var(--a,0)); display:flex; flex-direction:column; align-items:center; }
+.ld-cal i.has{ cursor:pointer; }
+.ld-cal i.td{ outline:1.5px solid #6ea8fe; }
+.ld-cal i span{ font-size:11.5px; color:var(--t1); }
+.ld-cal i small{ font-size:9.5px; color:var(--t0); font-variant-numeric:tabular-nums; }
+.ld-ac-d{ width:34px !important; }
+.ld-card{ display:block; color:#6ea8fe !important; margin-top:2px; }
+.sp-ph{ display:flex; align-items:center; gap:10px; margin:8px 0; font-size:12px; color:var(--t2); }
+.sp-ph img{ width:64px; height:64px; object-fit:cover; border-radius:8px; cursor:pointer; }
+.ln-rule{ display:flex; align-items:center; gap:8px; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:13px; }
+.ln-rule b{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.ln-rule select{ max-width:46%; }
+.ln-rule span{ color:var(--t2); }
+
+/* ════ v4.89 全部搜尋 ════ */
+.gs-btn{ position:absolute; top:12px; right:12px; width:36px; height:36px; border:none; border-radius:18px; background:rgba(255,255,255,0.06); font-size:16px; cursor:pointer; }
+.gs-sec{ margin-top:10px; }
+.gs-h{ display:flex; justify-content:space-between; align-items:center; padding:8px 4px; cursor:pointer; border-bottom:1px solid rgba(255,255,255,0.06); }
+.gs-h b{ font-size:14px; } .gs-h span{ font-size:12px; color:#6ea8fe; }
+.gs-it{ padding:7px 6px 7px 22px; cursor:pointer; }
+.gs-it b{ display:block; font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gs-it small{ font-size:11px; color:var(--t2); }

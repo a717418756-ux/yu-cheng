@@ -126,7 +126,7 @@ async function renderLedger(){
   const groups = Object.keys(days).sort().reverse().map(d => {
     const L = days[d], dOut = L.filter(t => t.type === 'out').reduce((s,t) => s + t.amount, 0), dIn = L.filter(t => t.type === 'in').reduce((s,t) => s + t.amount, 0);
     const dt = _planDate(d);
-    return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth()+1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）${d === today() ? '<small>今天</small>' : ''}</span>
+    return `<div class="ld-day" id="ld-d-${d}"><div class="ld-day-h"><span>${dt.getMonth()+1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）${d === today() ? '<small>今天</small>' : ''}</span>
         <span>${dIn ? '<b class="in">+' + _ldMoney(dIn) + '</b> ' : ''}${dOut ? '<b class="out">−' + _ldMoney(dOut) + '</b>' : ''}</span></div>
       ${_ldRows(cfg, L)}</div>`;
   }).join('');
@@ -148,10 +148,12 @@ async function renderLedger(){
     <div class="ld-tools">
       <button class="ld-add" onclick="ledgerAdd()">＋ 記一筆</button>
       <button onclick="ledgerStats()">📊 統計</button>
+      <button class="${_LD.cal ? 'on' : ''}" onclick="ledgerCal()">📅 日曆</button>
       <button onclick="ledgerSplit()">✈️ 分帳</button>
       <button onclick="ledgerEvents()">🏷️ 活動</button>
       <button onclick="ledgerMore()">⋯ 更多</button>
     </div>
+    ${_LD.cal ? _ldCalHtml(y, m, days) : ''}
     <div class="ld-list" id="ld-list">${groups || '<div class="plan-wk-none">這個月還沒有記帳，按「＋ 記一筆」開始</div>'}</div>`;
   if(typeof _evBar === 'function') _evBar(cfg, list);              // 進行中的活動、本月活動
   if(typeof _spBg === 'function') _spBg();                          // 共享中的分帳：拿朋友新記的，自動記進記帳
@@ -163,6 +165,18 @@ async function renderLedger(){
     w.addEventListener('touchend', e => { if(x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
       if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) ledgerMonth(dx > 0 ? -1 : 1); }, { passive:true });
   }
+}
+// v4.89 月曆：每天支出（顏色越深花越多），點一下跳到那天
+function ledgerCal(){ _LD.cal = !_LD.cal; renderLedger(); }
+function _ldCalHtml(y, m, days){
+  const n = new Date(y, m, 0).getDate(), pad = new Date(y, m - 1, 1).getDay(), mk = `${y}-${String(m).padStart(2, '0')}`;
+  const outOf = d => (days[d] || []).filter(t => t.type === 'out').reduce((s, t) => s + t.amount, 0);
+  const vals = Array.from({ length:n }, (_, i) => outOf(`${mk}-${String(i + 1).padStart(2, '0')}`)), max = Math.max(1, ...vals);
+  const short = v => v >= 10000 ? (v / 10000).toFixed(v >= 100000 ? 0 : 1) + '萬' : Math.round(v).toLocaleString();
+  return `<div class="ld-cal">${_PLAN_WD.map(w => `<b>${w}</b>`).join('')}${'<i></i>'.repeat(pad)}${vals.map((v, i) => {
+    const d = `${mk}-${String(i + 1).padStart(2, '0')}`;
+    return `<i class="${d === today() ? 'td' : ''}${days[d] ? ' has' : ''}" style="--a:${v ? (0.12 + 0.6 * v / max).toFixed(2) : 0}"${days[d] ? ` onclick="document.getElementById('ld-d-${d}')?.scrollIntoView({behavior:'smooth',block:'start'})"` : ''}><span>${i + 1}</span>${v ? `<small>${short(v)}</small>` : ''}</i>`;
+  }).join('')}</div>`;
 }
 // 一天的帳：分帳的「我分攤的支出」和「我先付的轉帳」合成一列（記帳裡仍是兩筆，帳戶餘額才對得上）
 function _ldRows(cfg, L){
@@ -498,17 +512,34 @@ async function ledgerAccounts(){
     <div class="ld-sum one"><div><small>全部帳戶合計</small><b>${_ldMoney(tot)}</b></div></div>
     ${vis.map(a => `<div class="ld-ac">
       <span class="ld-ic">${a.icon}</span>
-      <span class="ld-tx"><input class="ld-ac-n" data-a="${a.id}" data-f="name" value="${esc(a.name)}" maxlength="16"><small>${a.id === 'split' ? '分帳的應收應付：正的＝別人欠我，負的＝我欠別人' : `起始金額 <input class="ld-ac-i" data-a="${a.id}" data-f="init" inputmode="decimal" value="${a.init || 0}">`}</small></span>
+      <span class="ld-tx"><input class="ld-ac-n" data-a="${a.id}" data-f="name" value="${esc(a.name)}" maxlength="16"><small>${a.id === 'split' ? '分帳的應收應付：正的＝別人欠我，負的＝我欠別人' : `起始金額 <input class="ld-ac-i" data-a="${a.id}" data-f="init" inputmode="decimal" value="${a.init || 0}">`}</small>${a.icon === '💳' || a.bill ? _ldCardHtml(a, all) : ''}</span>
       <span class="ld-amt ${(bal[a.id]||0) < 0 ? 'out' : ''}">${_ldMoney(bal[a.id] || 0)}</span>
       <button class="ld-x" onclick="_ldAccHide('${a.id}')" aria-label="移除">✕</button></div>`).join('')}
     <div class="plan-ed-actions"><button class="plan-ed-del" onclick="_ldAccAdd()">＋ 新增帳戶</button><button class="plan-ed-save" onclick="_ldAccSave()">儲存</button></div>
     <div class="gc-dim">餘額＝起始金額＋收入−支出±轉帳（全部月份）。信用卡可以把起始金額設成負的欠款。</div>`);
+}
+// v4.89 信用卡：填結帳日（和繳款日）→ 上期帳單金額、繳款期限、本期已刷（只算記在這張卡的支出）
+function _ldCardHtml(a, all){
+  const inp = (f, ph) => `<input class="ld-ac-i ld-ac-d" data-a="${a.id}" data-f="${f}" inputmode="numeric" placeholder="${ph}" value="${a[f] || ''}">`;
+  let info = '';
+  if(a.bill){
+    const cl = (y, m) => ymd(new Date(y, m, Math.min(a.bill, new Date(y, m + 1, 0).getDate())));
+    const n = new Date(), y = n.getFullYear(), mo = n.getMonth();
+    const off = today() > cl(y, mo) ? 0 : -1, last = cl(y, mo + off), prev = cl(y, mo + off - 1), next = cl(y, mo + off + 1);
+    const sum = (a1, b) => all.filter(t => t.type === 'out' && t.acc === a.id && t.date > a1 && t.date <= b).reduce((s, t) => s + t.amount, 0);
+    const md = s => +s.slice(5, 7) + '/' + +s.slice(8);
+    let due = '';
+    if(a.pay){ const [ly, lm] = last.split('-').map(Number); let d = new Date(ly, lm - 1, Math.min(a.pay, new Date(ly, lm, 0).getDate())); if(ymd(d) <= last) d = new Date(ly, lm, Math.min(a.pay, new Date(ly, lm + 1, 0).getDate())); due = `，${md(ymd(d))} 前繳`; }
+    info = `<small class="ld-card">上期（${md(last)} 結帳）${_ldMoney(sum(prev, last))}${due}・本期已刷 ${_ldMoney(sum(last, today()))}（${md(next)} 結帳）</small>`;
+  }
+  return `<small>結帳日 ${inp('bill', '日')} 繳款日 ${inp('pay', '日')}</small>${info}`;
 }
 async function _ldAccSave(silent){
   const cfg = await _ldCfg();
   document.querySelectorAll('#ld-ac [data-a]').forEach(i => {
     const a = cfg.accs.find(x => x.id === i.dataset.a); if(!a) return;
     if(i.dataset.f === 'name'){ if(i.value.trim()) a.name = i.value.trim(); }
+    else if(i.dataset.f === 'bill' || i.dataset.f === 'pay'){ const v = parseInt(i.value, 10); if(v >= 1 && v <= 31) a[i.dataset.f] = v; else delete a[i.dataset.f]; }
     else { const v = _ldEval(i.value); a.init = isNaN(v) ? (i.value.trim() === '' ? 0 : a.init) : v; }
   });
   await _ldSaveCfg();

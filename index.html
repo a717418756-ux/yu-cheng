@@ -71,6 +71,7 @@
 
   <!-- Header：日期在上，勉勵語在下 -->
   <div class="hd hd-home">
+    <button class="gs-btn" onclick="gsOpen()" title="全部搜尋" aria-label="全部搜尋">🔍</button>
     <div class="hd-home-inner">
       <div id="h-date" class="h-date-txt"></div>
       <div id="h-motto" class="h-motto" onclick="editMotto()" title="點擊編輯勉勵語">備考如磨刃，臨陣方知銳</div>
@@ -449,6 +450,7 @@
   <div class="cc"><div class="ct">📆 本週學習報告</div><div id="week-box"></div></div>
   <div class="cc"><div class="ct">📖 法規閱讀（近 30 天）</div><div id="lr-stats"></div></div><!-- v4.70 lawread.js lrStats -->
   <div class="cc"><div class="ct">📊 各科正確率</div><div id="subj-bars"></div></div>
+  <div class="cc"><div class="ct">🧠 複習預測與熟練度</div><div id="fc-box"></div></div><!-- v4.89 -->
   <div class="cc"><div class="ct">📅 近30天練習量（每天作答題數，左右滑動）</div><div id="dchart-note" class="dchart-note hide">近 7 天沒有作答，往左滑可以看更早的紀錄。</div><div class="dchart-wrap"><canvas id="dchart" height="110"></canvas></div></div>
   <div class="cc"><div class="ct">🚦 危險等級分佈</div><div id="wrong-subs"></div></div>
   <div class="cc"><div class="ct">🧭 錯因分布（答錯後點選的原因）</div><div id="why-box"></div></div>
@@ -538,6 +540,14 @@
     <div style="flex:1;min-width:0">
       <div class="t">考試英文重點</div>
       <div class="s">題型比重・高頻字彙・警察專業英文・閱讀轉教材</div>
+    </div>
+    <span class="zpanel-main-arrow">›</span>
+  </div>
+  <div class="ee-entry" onclick="openVocab()">
+    <div class="i">📒</div>
+    <div style="flex:1;min-width:0">
+      <div class="t">單字本</div>
+      <div class="s">收的單字、到期複習（閱讀時選取單字可加入）</div>
     </div>
     <span class="zpanel-main-arrow">›</span>
   </div>
@@ -764,6 +774,9 @@
       </select>
       <select id="rv-ret" onchange="setReviewRet(this.value)" style="flex:1;min-width:140px;background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:8px 10px;color:var(--t1);font-size:13px">
         <option value="0.85">記住 85%（複習較少）</option><option value="0.9">記住 90%（建議）</option><option value="0.95">記住 95%（考前，複習較多）</option>
+      </select>
+      <select id="rv-cap" onchange="setReviewCap(this.value)" style="flex:1;min-width:140px;background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:8px 10px;color:var(--t1);font-size:13px">
+        <option value="0">每天不限題數</option><option value="50">每天最多 50 題</option><option value="100">每天最多 100 題</option><option value="150">每天最多 150 題</option><option value="200">每天最多 200 題</option><option value="300">每天最多 300 題</option>
       </select>
     </div>
     <div id="rv-info" style="font-size:11.5px;color:var(--t2);margin-top:8px;line-height:1.6"></div>
@@ -1257,6 +1270,7 @@
 <script src="js/lawplus.js"></script><!-- v4.67 修法前後對照、心智圖（套件在 js/lib，用到才載入）；v4.68 相近結果、背誦模式 --><!-- v4.66 法規閱讀：繼續閱讀、目錄、閱讀設定、引用可點、複製 -->
 <script src="js/english.js"></script>
 <script src="js/memory.js"></script>
+<script src="js/cards.js"></script><!-- v4.89 單字本＋卡片複習 -->
 <script src="js/predict.js"></script>
 <script src="js/engexam.js"></script>
 <script src="js/fitness.js"></script>

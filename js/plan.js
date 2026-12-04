@@ -186,12 +186,13 @@ async function _renderPlanDay(body, seq){
     const color = ev.color || _PLAN_COLORS[0];
     const g = ev.kind === 'g';
     const tap = g ? `onclick="gcalShowEvent('${escJs(ev.g.gid)}')"` : (editable ? `onclick="openPlanEventEdit('${key}','${ev.id}')"` : '');
-    eventsHtml += `<div class="plan-event${ev.done?' plan-event-done':''}${g?' plan-event-g':''}" style="
+    const drag = editable && ev.kind === 'one' ? ` data-drag="${_planEsc(ev.id)}"` : '';   // v4.89 長按拖曳移動、拉下緣改結束時間
+    eventsHtml += `<div class="plan-event${ev.done?' plan-event-done':''}${g?' plan-event-g':''}"${drag} style="
         top:${top}px; height:${height}px;
         left:calc(${left}% + 52px); width:calc(${colW}% - 56px);
         background:${color}22; border-left:3px solid ${color};" ${tap}>
       <div class="plan-event-time">${_minToHHMM(ev.start)}–${_minToHHMM(Math.min(ev.end,1440))}${ev.kind==='recur'?' ↻':''}${ev.remind>=0?' 🔔':''}${g?' · '+_planEsc(ev.g.calName||'Google'):''}</div>
-      <div class="plan-event-title">${ev.done?'✓ ':''}${_planEsc(ev.title)}</div>
+      <div class="plan-event-title">${ev.done?'✓ ':''}${_planEsc(ev.title)}</div>${drag ? '<i class="plan-ev-rs" aria-hidden="true"></i>' : ''}
     </div>`;
   });
   let nowLine = '';
@@ -222,6 +223,7 @@ async function _renderPlanDay(body, seq){
       ${day.timed.length===0 ? `<div class="plan-hint">${editable?'點時間軸新增事件　·　左右滑動換日':'這天沒有計畫　·　左右滑動換日'}</div>` : ''}
     </div>`;
   _bindPlanSwipe();
+  if(editable) _bindPlanDrag(key);
   // 有現在時間線：捲到現在附近
   if(lbl.isToday && !body._scrolled){
     body._scrolled = true;
@@ -341,12 +343,54 @@ function _bindPlanSwipe(){
   wrap.addEventListener('touchstart', e=>{ _planTouchX = e.touches[0].clientX; _planTouchY = e.touches[0].clientY; }, {passive:true});
   wrap.addEventListener('touchend', e=>{
     if(_planTouchX === null) return;
+    if(Date.now() - _planDragAt < 500){ _planTouchX = null; return; }   // 剛拖曳完不換日
     const dx = e.changedTouches[0].clientX - _planTouchX, dy = e.changedTouches[0].clientY - _planTouchY;
     if(Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3){
       if(dx > 0) planPrevDay(); else planNextDay();
     }
     _planTouchX = null;
   }, {passive:true});
+}
+
+// v4.89 日檢視拖曳（只限單日事件；重複、Google 的照舊點開編輯）：長按 0.4 秒拖曳換時間，拉下緣改結束時間，以 15 分鐘為單位
+let _planDragAt = 0;
+function _bindPlanDrag(key){
+  const tl = document.querySelector('#plan-timeline-wrap .plan-timeline');
+  if(!tl || tl._dragBound) return;
+  tl._dragBound = true;
+  let st = null;
+  tl.addEventListener('pointerdown', e => {
+    const ev = e.target.closest('.plan-event[data-drag]'); if(!ev) return;
+    const rs = !!e.target.closest('.plan-ev-rs');
+    st = { ev, rs, y0:e.clientY, top0:ev.offsetTop, h0:ev.offsetHeight, id:ev.dataset.drag, on:false, d:0 };
+    st.t = setTimeout(() => { if(!st) return; st.on = true; ev.classList.add('dragging'); try{ navigator.vibrate?.(15); }catch(_){} }, rs ? 150 : 400);
+  });
+  tl.addEventListener('touchmove', e => { if(st && st.on) e.preventDefault(); }, { passive:false });   // 拖曳時不捲動
+  tl.addEventListener('pointermove', e => {
+    if(!st) return;
+    const dy = e.clientY - st.y0;
+    if(!st.on){ if(Math.abs(dy) > 8){ clearTimeout(st.t); st = null; } return; }   // 還沒長按就移動＝捲動
+    const q = _PLAN_PXH / 4; st.d = Math.round(dy / q) * q;
+    if(st.rs) st.ev.style.height = Math.max(q, st.h0 + st.d) + 'px'; else st.ev.style.top = Math.max(0, st.top0 + st.d) + 'px';
+  });
+  const end = async () => {
+    if(!st) return;
+    clearTimeout(st.t); const s = st; st = null;
+    if(!s.on) return;
+    s.ev.classList.remove('dragging'); _planDragAt = Date.now();
+    const dm = Math.round(s.d / _PLAN_PXH * 4) * 15;
+    if(!dm) return;
+    const L = await _getPlanEvents(key), x = L.find(v => v.id === s.id);
+    if(x){
+      if(s.rs) x.end = Math.min(1440, Math.max(x.start + 15, x.end + dm));
+      else { const dur = x.end - x.start; x.start = Math.max(0, Math.min(1440 - dur, x.start + dm)); x.end = x.start + dur; }
+      await _savePlanEvents(key, L);
+      toast(x.title + '：' + _minToHHMM(x.start) + '–' + _minToHHMM(x.end));
+    }
+    renderPlan();
+  };
+  tl.addEventListener('pointerup', end);
+  tl.addEventListener('pointercancel', end);
 }
 
 function _planStep(n){
@@ -364,7 +408,7 @@ function planGoToday(){ _planMonthSel = null; if(_planOffset!==0){ _planOffset=0
 
 // 點時間軸空白處：以該位置的時間新增事件
 function planTimelineTap(e, dateKey){
-  if(e.target.closest('.plan-event')) return;
+  if(e.target.closest('.plan-event') || Date.now() - _planDragAt < 500) return;
   const timeline = e.currentTarget;
   const rect = timeline.getBoundingClientRect();
   const y = e.clientY - rect.top;
@@ -374,6 +418,7 @@ function planTimelineTap(e, dateKey){
 }
 
 async function openPlanEventEdit(dateKey, eventId){
+  if(Date.now() - _planDragAt < 500) return;   // 拖曳放開時不開編輯
   return _openPlanEditor(dateKey, eventId, null);
 }
 

@@ -33,6 +33,7 @@ async function _backupSettings(){
   const keep = [];
   for(const st of await da('settings')){
     if(/^dtask_done_\d{4}-\d{2}-\d{2}$/.test(st.key) && st.key < cutKey){ await dd('settings', st.key); continue; }
+    if(st.key.startsWith('sp_ph_')) continue;   // v4.89 分帳收據照片只存本機
     keep.push(st);
   }
   return keep;
@@ -83,6 +84,7 @@ function _renderReviewAlgo(){
   if(!a) return;
   a.value = _reviewAlgo();
   r.value = String(_reviewRet());
+  const cp = document.getElementById('rv-cap'); if(cp) cp.value = String(reviewCap());
   r.disabled = _reviewAlgo() !== 'fsrs';
   if(info) da('questions').then(qs => {
     const mc = qs.filter(q => q.type === 'mc'), n = mc.filter(q => q.fsrs).length;
@@ -95,6 +97,12 @@ function setReviewAlgo(v){
   try{ localStorage.setItem('review_algo', v === 'fixed' ? 'fixed' : 'fsrs'); }catch(_){}
   toast(v === 'fixed' ? '改用固定間隔（之後作答開始生效）' : '改用 FSRS（之後作答開始生效）');
   _renderReviewAlgo();
+}
+// v4.89 每日上限：到期題太多（久沒開 App）時，今日複習一天最多出這麼多題，危險的先出，剩下的留到明天
+function setReviewCap(v){
+  try{ localStorage.setItem('review_cap', String(+v || 0)); }catch(_){}
+  toast(+v ? '今日複習每天最多 ' + v + ' 題' : '今日複習不限題數');
+  window.renderHome?.();
 }
 function setReviewRet(v){
   try{ localStorage.setItem('review_ret', String(+v || 0.9)); }catch(_){}
@@ -179,11 +187,12 @@ async function _keepAwake(fn){
 // ★ HTTP 404 也要重試：Apps Script 回應時會把請求轉到 Google 的暫存網址取結果，
 //   這一步偶爾回 404（回傳資料大的「還原」最常見），重按幾次就成功，網址本身沒壞。
 //   只有每次都 404 才可能是網址失效。
+let _gasQuiet = false;   // 自動備份時不跳重試提示
 async function _gasCall(url, payload){
   let err, n404 = 0;
   const TRIES = 4;
   for(let i = 0; i < TRIES; i++){
-    if(i){ toast('Google 暫時沒回應，第 ' + i + ' 次重試…'); await new Promise(r => setTimeout(r, 2000 * i)); }
+    if(i){ if(!_gasQuiet) toast('Google 暫時沒回應，第 ' + i + ' 次重試…'); await new Promise(r => setTimeout(r, 2000 * i)); }
     try{
       const res = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain'}, body: payload });
       const txt = await res.text();
@@ -490,18 +499,58 @@ async function _cloudRead(url, pwd, full, fileId){
 // ════════════════════════════════════════════════════════════
 // 【雲端備份：備份/還原】
 // ════════════════════════════════════════════════════════════
+// 組雲端備份內容：考試區、作答、倒數日、使用統計、設定、單字本、健康數據、英語教材（都是純文字，不含 blob 大檔）
+const _CLOUD_T = ['questions','laws','attempts','countdowns','usageLogs','englishVocab','healthLogs','englishMaterials'];
+async function _cloudBuild(pwd){
+  const d = {};
+  (await Promise.all(_CLOUD_T.map(t => da(t)))).forEach((r, i) => d[_CLOUD_T[i]] = r);
+  const settings = await _backupSettings(), exportedAt = new Date().toISOString(), meta = _buildMeta(d);
+  const body = JSON.stringify({ version:3, exportedAt, meta,
+    questions:_noBlob(d.questions), laws:_noBlob(d.laws), attempts:d.attempts, countdowns:d.countdowns, usageLogs:d.usageLogs,
+    settings, englishVocab:d.englishVocab, healthLogs:d.healthLogs, englishMaterials:d.englishMaterials });
+  const packed = await _gzPack(body);
+  // info：新版 Apps Script 存成檔案說明，不用下載整份就能看備份時間與裝置；大小以實際送出的內容計算
+  const payload = JSON.stringify({ password:pwd, action:'backup', filename:GAS_BACKUP_FILE, data:packed, info:{ exportedAt, meta } });
+  return { d, exportedAt, meta, payload, size:new Blob([payload]).size, raw:new Blob([body]).size, zipped:packed !== body };
+}
+
+// v4.89 自動雲端備份：每天最多一次、在背景進行。條件全部符合才上傳，否則什麼都不做、留給手動：
+//   已手動備份／還原過（有同步紀錄）、裝置已命名、雲端會保留舊版本（features 有 info、history）、
+//   雲端那份就是這台上次同步的（沒有別台備份過）、本機題目／法條／作答都不比雲端少。
+//   有還沒備份的變動才上傳；沒有的話超過 3 天也備一次（記帳、分帳、計畫存在設定裡，不算在變動次數）。
+const _AUTO_KEY = 'yc_auto_bk';
+let _autoRun = false;
+async function cloudAutoBackup(){
+  const st = _ls.get(_AUTO_KEY) || {};
+  if(_autoRun || st.off || !navigator.onLine || Date.now() - (st.try || 0) < 20 * 3600e3) return;
+  const { url, pwd } = await _gasGetConfig(), an = _anchor('cloud'), f = _gasFeat(url);
+  if(!url || !an || !_device().named || !f.includes('info') || !f.includes('history')) return;
+  const dt = window.ycDirty?.() || {};
+  if(!(dt.a || dt.o) && Date.now() - (Date.parse(an.when) || 0) < 3 * 86400e3) return;
+  const save = (ok, msg) => { _ls.set(_AUTO_KEY, { ...st, try:Date.now(), ok, msg }); if(!document.getElementById('pg-set')?.classList.contains('hide')) _renderSyncStatus(); };
+  _autoRun = _gasQuiet = true;
+  try{
+    const cloud = await _cloudRead(url, pwd, false);
+    if(cloud.error || !cloud.sum) return save(false, cloud.error || '雲端沒有備份');
+    if(!_isSynced(cloud.sum, an)) return save(false, '雲端有「' + (cloud.sum.device || '其他裝置') + '」的新備份，請手動還原或備份');
+    const local = await _localSumm();
+    if(!local.q && !local.l || ['q','l','a'].some(k => cloud.sum[k] != null && local[k] < cloud.sum[k])) return save(false, '這台的資料比雲端少，請手動確認');
+    const b = await _cloudBuild(pwd);
+    if(b.size > GAS_SIZE_WARN) return save(false, '備份檔太大，請手動備份');
+    const j = await _gasCall(url, b.payload);
+    _rememberFeat(url, j);
+    if(!j.ok) return save(false, j.error || '上傳失敗');
+    _setAnchor('cloud', _summ({ exportedAt:b.exportedAt, meta:b.meta }), 'auto');
+    save(true, '');
+    toast('☁ 已自動備份到雲端');
+  }catch(e){ save(false, e.message); logError('cloudAutoBackup', e); }
+  finally{ _autoRun = _gasQuiet = false; }
+}
+function setAutoBackup(on){ _ls.set(_AUTO_KEY, { ...(_ls.get(_AUTO_KEY) || {}), off:!on }); _renderSyncStatus(); }
 async function gdriveBackup(){ try{
   const { url, pwd } = await _gasGetConfig();
   if(!url){ toast('請先在設定頁填入 Apps Script 網址'); return; }
   if(!await _ensureDeviceName()) return;
-  // 雲端備份：考試區 + 答題記錄 + 倒數日 + 使用統計 + 設定（不含 blob 類大檔）
-  //   englishVocab（單字本，含自己的遺忘曲線進度）與 healthLogs（健康數據）
-  //   都是純文字、無 blob 欄位，理應納入雲端備份；先前漏掉會導致還原後這兩塊資料消失。
-  const [qs, ls, ats, countdowns, usageLogs, englishVocab, healthLogs, engMats] = await Promise.all([
-    da('questions'), da('laws'), da('attempts'),
-    da('countdowns'), da('usageLogs'),
-    da('englishVocab'), da('healthLogs'), da('englishMaterials')
-  ]);
   // 先讀雲端「現在那一份」的真正備份時間與裝置，和本機並排比較（避免誤蓋其他裝置的進度）
   toast('讀取雲端目前的備份…');
   const cloud = await _keepAwake(() => _cloudRead(url, pwd, false));
@@ -521,35 +570,10 @@ async function gdriveBackup(){ try{
   if(!ok) return;
   await _keepAwake(async () => { try{
       toast('備份中…請保持畫面開啟');
-      const settings = await _backupSettings();
-      const exportedAt = new Date().toISOString();
-      const meta = _buildMeta({ questions:qs, laws:ls, attempts:ats, englishMaterials:engMats });
-      const body = JSON.stringify({
-          version: 3,
-          exportedAt,
-          meta,
-          questions: _noBlob(qs),
-          laws: _noBlob(ls),
-          attempts: ats,
-          countdowns: countdowns,
-          usageLogs: usageLogs,
-          settings: settings,
-          englishVocab: englishVocab,
-          healthLogs: healthLogs,
-          // englishMaterials 存的是切分後的句子陣列（純文字、無 blob），
-          // 資料量遠小於題庫，納入雲端備份不會造成負擔
-          englishMaterials: engMats
-      });
-      const raw = new Blob([body]).size;
-      const packed = await _gzPack(body);
-      // info：新版 Apps Script 會存成檔案說明，之後不用下載整份就能看備份時間與裝置（舊版忽略此欄）
-      const payload = JSON.stringify({ password: pwd, action: 'backup', filename: GAS_BACKUP_FILE, data: packed,
-                                       info: { exportedAt, meta } });
-      // 大小以實際送出的內容計算（備份字串再包一層，引號會被跳脫，比原檔大）
-      const size = new Blob([payload]).size;
+      const b = await _cloudBuild(pwd), { exportedAt, meta, size } = b;
       if(size > GAS_SIZE_WARN && !await askConfirm('備份檔偏大', '雲端備份檔 ' + _mb(size) + '，接近 Google Apps Script 的上傳上限，可能會失敗。\n'
           + '建議改用「本機完整備份」。', '仍要上傳')) return;
-      const json = await _gasCall(url, payload);
+      const json = await _gasCall(url, b.payload);
       _rememberFeat(url, json);
       if(!json.ok){ toast('備份失敗：'+(json.error||'未知錯誤')); return; }
       _setAnchor('cloud', _summ({ exportedAt, meta }), 'backup');
@@ -558,8 +582,8 @@ async function gdriveBackup(){ try{
         '',
         '備份時間：' + _fmtAt(exportedAt),
         '裝置：' + meta.device,
-        '題目 ' + qs.length + '、法條 ' + ls.length + '、作答紀錄 ' + ats.length,
-        '大小：' + _mb(size) + (packed !== body ? '（壓縮前 ' + _mb(raw) + '）' : ''),
+        '題目 ' + b.d.questions.length + '、法條 ' + b.d.laws.length + '、作答紀錄 ' + b.d.attempts.length,
+        '大小：' + _mb(size) + (b.zipped ? '（壓縮前 ' + _mb(b.raw) + '）' : ''),
         _gasFeat(url).includes('history') ? '雲端已自動保留前幾份備份，可在還原時選擇。' : '',
       ]);
       renderSet();
@@ -676,9 +700,13 @@ async function _renderSyncStatus(){
   if(!el) return;
   const d = _device(), cl = _anchor('cloud'), lo = _anchor('local'), snap = await _latestSnapshot().catch(()=>null);
   const line = (k, v) => '<div class="ss-row"><span class="ss-k">' + k + '</span><span class="ss-v">' + v + '</span></div>';
+  const au = _ls.get(_AUTO_KEY) || {}, f = _gasFeat((await _gasGetConfig()).url);
   el.innerHTML =
     line('這台裝置', esc(d.name) + ' <button class="ss-btn" onclick="renameDevice()">改名</button>')
-    + line('雲端同步', cl ? esc((cl.op === 'restore' ? '還原 ' : '備份 ') + _fmtAt(cl.at)) + (cl.op === 'restore' && cl.device ? '<small>（來自 ' + esc(cl.device) + '）</small>' : '') : '<span class="ss-none">尚未同步</span>')
+    + line('雲端同步', cl ? esc(({ restore:'還原 ', auto:'自動備份 ' }[cl.op] || '備份 ') + _fmtAt(cl.at)) + (cl.op === 'restore' && cl.device ? '<small>（來自 ' + esc(cl.device) + '）</small>' : '') : '<span class="ss-none">尚未同步</span>')
+    + line('自動備份', '<label class="ss-auto"><input type="checkbox"' + (au.off ? '' : ' checked') + ' onchange="setAutoBackup(this.checked)"> 每天一次</label>'
+        + (au.off ? '' : !cl ? '<small>（先手動備份或還原一次才會開始）</small>'
+          : !(f.includes('info') && f.includes('history')) ? '<small>（雲端程式要更新成新版：上方「📋 複製程式碼」重新部署）</small>' : au.try && !au.ok ? '<small class="ss-none">（' + esc(_fmtAt(new Date(au.try).toISOString())) + ' 沒備份：' + esc(au.msg || '') + '）</small>' : ''))
     + line('資料夾備份', lo ? esc((lo.op === 'restore' ? '還原 ' : '備份 ') + _fmtAt(lo.at)) : '<span class="ss-none">尚未備份</span>')
     + (snap ? line('還原前快照', esc(_fmtAt(new Date(snap.createdAt).toISOString())) + ' <button class="ss-btn" onclick="restoreSnapshot()">復原</button>') : '');
 }
@@ -1503,7 +1531,8 @@ const Settings = {
   localBackup, localRestore, saveAzureKey, openDebugPanel, removeGuessQs,
   _snapOrAsk,   // data.js 的考古題更正套用前也要存快照
   checkRestoreInterrupted,  // app.js 啟動時檢查上次還原是否中斷
-  setReviewAlgo, setReviewRet,  // v4.56 複習排程設定（設定頁的選單）
+  cloudAutoBackup, setAutoBackup,   // v4.89 自動雲端備份
+  setReviewAlgo, setReviewRet, setReviewCap,  // v4.56 複習排程設定（設定頁的選單）
   _gasCall                      // v4.80 gcal.js 的 Google 日曆同步共用（重試、錯誤說明）
 };
 window.Settings = Settings;

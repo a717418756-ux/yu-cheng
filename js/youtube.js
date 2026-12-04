@@ -123,6 +123,7 @@ async function openYtSearch(kw){
     const native = !!_ytN();
     const hasKey = native || !!String(await getSetting(YT_KEY, '').catch(()=>'') || '').trim();
     await _ytRefreshLib();
+    await _ytLaterGet();
     const ov = document.createElement('div');
     ov.id = 'yt-search-ov';
     ov.className = 'media-ov-sheet z500';
@@ -136,6 +137,7 @@ async function openYtSearch(kw){
           <button data-t="search" onclick="ytTab('search')">🔍 搜尋</button>
           <button data-t="subs" onclick="ytTab('subs')">📺 訂閱</button>
           <button data-t="hist" onclick="ytTab('hist')">🕘 紀錄</button>
+          <button data-t="later" onclick="ytTab('later')">⏰ 稍後</button>
         </div>
         <div id="yt-pane-search">
           <form class="yt-sbar" onsubmit="event.preventDefault();ytDoSearch()">
@@ -315,6 +317,8 @@ function _ytRowsHtml(ctx){
         <div class="yt-ch">${meta}${it.embeddable === false ? '・不能在 App 內播放' : ''}${_YT.dl.has(it.ytId) ? '・<b class="yt-dl-ok">已下載</b>' : ''}${it.histAt ? '・' + _ytAgo(it.histAt) + '看' + (it.histPos > 5 ? '到 ' + _fmtDur(it.histPos) : '過') : ''}</div>
       </div>
       ${ctx === 'hist' ? `<button class="yt-add" onclick="ytHistDel(${i})" title="從紀錄刪除" aria-label="從紀錄刪除">✕</button>` : ''}
+      ${ctx === 'later' ? `<button class="yt-add" onclick="ytLaterAt('later',${i})" title="移出稍後觀看" aria-label="移出稍後觀看">✕</button>`
+        : saved ? '' : `<button class="yt-add${_ytLaterHas(it.ytId) ? ' on' : ''}" onclick="ytLaterAt('${ctx}',${i})" title="稍後觀看" aria-label="稍後觀看">⏰</button>`}
       ${N ? `<button class="yt-add" onclick="ytDlFrom('${ctx}',${i})" title="下載到影音庫" aria-label="下載到影音庫">⬇</button>` : ''}
       <button class="yt-add${saved ? ' on' : ''}" onclick="ytSaveFrom('${ctx}',${i})" title="${saved ? '已在影音庫（點一下編輯）' : '收進影音庫'}" aria-label="${saved ? '編輯' : '收進影音庫'}">${saved ? '✓' : '＋'}</button>
     </div>`;
@@ -365,11 +369,13 @@ function ytTab(t, quiet){
   if(t === 'search'){ if(!quiet) _ytRenderResults(); return; }
   if(t === 'subs') _ytFeedShow();
   else if(t === 'hist') _ytHistShow();
+  else if(t === 'later') _ytLaterShow();
 }
 function _ytRenderTab(){
   const box = document.getElementById('yt-results'); if(!box) return;
   if(_YT.tab === 'subs') _ytFeedRender();
   else if(_YT.tab === 'hist') _ytHistRender();
+  else if(_YT.tab === 'later') _ytLaterRender();
 }
 
 // ── 搜尋篩選 ─────────────────────────────────────────────
@@ -675,6 +681,27 @@ function _ytHistRender(){
     ${a.length ? '<button class="yt-btn" onclick="ytHistClear()">全部清除</button>' : ''}</div>`;
   _YT.lists.hist = a.map(h => ({ ytId:h.ytId, title:h.title, ytChannel:h.ch, chUrl:h.chUrl, duration:h.dur, type:h.type, histAt:h.at, histPos:h.pos, embeddable:true }));
   box.innerHTML = a.length ? _ytRowsHtml('hist') : '<div class="yt-empty">還沒有觀看紀錄</div>';
+}
+// v4.89 稍後觀看：設定 yt_later [{ytId,title,ytChannel,duration,at}]（隨備份）。不用收進影音庫，看完或不要了再移除
+let _ytLater = null;
+async function _ytLaterGet(){ if(!_ytLater){ const v = await getSetting('yt_later', []).catch(() => []); _ytLater = Array.isArray(v) ? v : []; } return _ytLater; }
+const _ytLaterHas = id => !!(_ytLater || []).some(x => x.ytId === id);
+async function ytLaterAt(ctx, i){
+  const it = _ytL(ctx)[i]; if(!it || it.ch) return;
+  const L = await _ytLaterGet(), has = L.some(x => x.ytId === it.ytId);
+  _ytLater = has ? L.filter(x => x.ytId !== it.ytId) : [{ ytId:it.ytId, title:it.title, ytChannel:it.ytChannel || '', duration:it.duration || 0, at:Date.now() }, ...L].slice(0, 300);
+  await setSetting('yt_later', _ytLater);
+  toast(has ? '已移出稍後觀看' : '已加到稍後觀看');
+  _ytLaterRender(); if(_YT.tab === 'search') _ytRenderResults(); else _ytRenderTab();
+}
+async function _ytLaterShow(){ await _ytLaterGet(); _ytLaterRender(); }
+function _ytLaterRender(){
+  const pt = document.getElementById('yt-pane-top'), box = document.getElementById('yt-results');
+  if(!pt || !box || _YT.tab !== 'later') return;
+  const a = _ytLater || [];
+  pt.innerHTML = `<div class="yt-subbar"><span>稍後觀看 ${a.length} 部</span></div>`;
+  _YT.lists.later = a.map(x => ({ ...x, embeddable:true }));
+  box.innerHTML = a.length ? _ytRowsHtml('later') : '<div class="yt-empty">還沒有。搜尋、訂閱、紀錄裡的影片按 ⏰ 就會加到這裡</div>';
 }
 async function ytHistDel(i){
   const it = _YT.lists.hist?.[i]; if(!it) return;

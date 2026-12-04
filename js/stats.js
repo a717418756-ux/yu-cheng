@@ -92,6 +92,42 @@ async function _renderWeakLaws(){
   : '<div style="font-size:12px;color:var(--t2);line-height:1.7">還沒有足夠資料。題目填上「關聯法條」（或題幹寫明「○○法第X條」）、每條作答 2 次以上，就會列出最常錯的法條。</div>';
 }
 
+// v4.89 複習預測（未來 7 天每天到期幾題）、各科熟練度、模擬考成績走勢
+//   熟練＝FSRS 穩定度 7 天以上（沒有 FSRS 資料的用 reviewLevel 3 以上＝間隔 7 天以上）；學習中＝做過但還沒熟；沒做過＝從沒排程
+function _mkSpark(hist){
+  const h = (hist || []).filter(x => typeof x.score === 'number');
+  if(h.length < 2) return '';
+  const W = 300, H = 60, xs = i => 6 + i * (W - 12) / (h.length - 1), ys = v => H - 6 - v / 100 * (H - 12);
+  return `<svg class="mk-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="模擬考分數走勢">
+    <line x1="0" x2="${W}" y1="${ys(60)}" y2="${ys(60)}" class="mk-sp-60"/>
+    <polyline points="${h.map((x, i) => xs(i) + ',' + ys(x.score)).join(' ')}"/>
+    ${h.map((x, i) => `<circle cx="${xs(i)}" cy="${ys(x.score)}" r="2.5"><title>${esc(String(x.at || ''))} ${esc(String(x.score))} 分</title></circle>`).join('')}</svg>`;
+}
+async function _renderForecast(qs, ats){
+  const el = document.getElementById('fc-box'); if(!el) return;
+  const day = 86400000, t0 = new Date(); t0.setHours(23, 59, 59, 999);
+  const mc = qs.filter(q => q.type === 'mc' && hasAnswerKey(q));
+  const fc = Array.from({ length:7 }, (_, i) => mc.filter(q => (q.nextReview || 0) <= +t0 + i * day && (i === 0 || (q.nextReview || 0) > +t0 + (i - 1) * day)).length);
+  const mx = Math.max(1, ...fc), wd = '日一二三四五六';
+  const sub = {};
+  mc.forEach(q => {
+    const s = sub[q.subject || '未分類'] || (sub[q.subject || '未分類'] = { a:0, b:0, c:0 });
+    if(q.reviewLevel == null) s.c++;
+    else if(q.fsrs ? q.fsrs.stability >= 7 : q.reviewLevel >= 3) s.a++; else s.b++;
+  });
+  const [streak, hist] = await Promise.all([window.studyStreak ? studyStreak(ats) : 0, getSetting('mock_history', [])]);
+  const cap = reviewCap(), left = reviewLeft(ats, fc[0]);
+  el.innerHTML = `<div class="fc-meta">🔥 連續學習 <b>${streak}</b> 天${cap ? `・每日上限 ${cap} 題，今天還有 ${left} 題` : ''}</div>
+    <div class="fc-bars">${fc.map((n, i) => { const d = new Date(+t0 + i * day);
+      return `<div class="fc-d"><b>${n}</b><i style="height:${Math.round(n / mx * 56)}px"></i><span>${i ? (i === 1 ? '明天' : '週' + wd[d.getDay()]) : '今天'}</span></div>`; }).join('')}</div>
+    <div class="wl-hint">每天到期的題數（今天含之前沒做完的）。某天特別多，可以提前做一些。</div>
+    <div class="fc-sub-h"><span>各科熟練度</span><span class="fc-lg"><i class="a"></i>熟練 <i class="b"></i>學習中 <i class="c"></i>沒做過</span></div>
+    ${Object.entries(sub).sort((x, y) => (x[1].a / (x[1].a + x[1].b + x[1].c)) - (y[1].a / (y[1].a + y[1].b + y[1].c))).map(([s, v]) => { const n = v.a + v.b + v.c;
+      return `<div class="fc-sr"><span class="fc-sn" title="${esc(s)}">${esc(s)}</span><span class="fc-st"><i class="a" style="width:${v.a / n * 100}%"></i><i class="b" style="width:${v.b / n * 100}%"></i><i class="c" style="width:${v.c / n * 100}%"></i></span><span class="fc-sp">${Math.round(v.a / n * 100)}%</span></div>`; }).join('') || '<div class="wl-hint">還沒有選擇題</div>'}
+    <div class="wl-hint">熟練＝記憶穩定度 7 天以上（大約一週後還記得）。</div>
+    ${(hist || []).length ? `<div class="fc-sub-h"><span>模擬考成績（最近 ${hist.length} 次）</span><span>最近 <b>${esc(String(hist[hist.length - 1].score))}</b> 分</span></div>${_mkSpark(hist)}` : ''}`;
+}
+
 async function renderStats(){  try{
   window.lrStats?.(document.getElementById('lr-stats')).catch?.(e => logError('lrStats', e));   // v4.70 法規閱讀紀錄
   const [qs, ats] = await Promise.all([da('questions'), da('attempts')]);
@@ -131,6 +167,7 @@ async function renderStats(){  try{
 
   // 弱點法條：題目的關聯法條＋題幹裡寫到的條號，彙整成「哪幾條最常錯」，點一下就練那條的題
   _renderWeakLaws().catch(e => logError('weakLaws', e));
+  _renderForecast(qs, ats).catch(e => logError('forecast', e));
   try{ _renderWhy(qs, ats); }catch(e){ logError('renderWhy', e); }
 
   // 學習軌跡：最近 30 天，畫面顯示 7 天，左右滑動查看
@@ -469,7 +506,7 @@ async function exportAI(kind){  try{
   }catch(e){ logError('exportAI', e); }}
 
 // ════════ 公開 API ════════
-const Stats = { renderStats, practiceWhy, clearWrongAts, buildAI, copyAI, dlAI, updateAIExport, exportAI };
+const Stats = { _mkSpark, renderStats, practiceWhy, clearWrongAts, buildAI, copyAI, dlAI, updateAIExport, exportAI };
 window.Stats = Stats;
 Object.assign(window, Stats);
 
