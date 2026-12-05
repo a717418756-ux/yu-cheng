@@ -1,6 +1,6 @@
 {
- "date": "2026-11-23",
- "source": "中央警察大學、考選部官方答案與釋疑結果（11-07 本機答案檔；11-09 GPT 研究主檔差異經 Claude 對照官方原檔複核）；11-12 GPT 考古題解析覆核（139 題解析、4 筆法規文字化）經 Claude 對照法規資料庫與原始文件複核；11-23 題庫稽核：3 題解析與官方答案矛盾，依官方答案改寫解析（答案不動）",
+ "date": "2026-12-05",
+ "source": "中央警察大學、考選部官方答案與釋疑結果（11-07 本機答案檔；11-09 GPT 研究主檔差異經 Claude 對照官方原檔複核）；11-12 GPT 考古題解析覆核（139 題解析、4 筆法規文字化）經 Claude 對照法規資料庫與原始文件複核；11-23 題庫稽核：3 題解析與官方答案矛盾，依官方答案改寫解析（答案不動）；12-05 原有題庫全面覆核（題目文字逐字對照官方試卷、答案對照考選部與中央警察大學最終修正版答案）",
  "fixes": [
   {
    "exam": "警大二技",
@@ -4260,6 +4260,1627 @@
     3407025578,
     3565501475
    ]
+  },
+  {
+   "exam": "三等考試",
+   "year": "115",
+   "subject": "憲法、法學緒論",
+   "num": "7",
+   "text": [
+    {
+     "k": "stem",
+     "a": "依憲法基本國策章規定，軍人不得為下列何項行為？\u0007",
+     "b": "依憲法基本國策章規定，軍人不得為下列何項行為？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "115",
+   "subject": "英文",
+   "num": "51-55",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "115_english_51-55",
+   "groupOrder": 51,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "115",
+   "subject": "英文",
+   "num": "51-55",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "115_english_51-55",
+   "groupOrder": 52,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "115",
+   "subject": "英文",
+   "num": "51-55",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "115_english_51-55",
+   "groupOrder": 53,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "115",
+   "subject": "英文",
+   "num": "51-55",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "115_english_51-55",
+   "groupOrder": 54,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "115",
+   "subject": "英文",
+   "num": "51-55",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "115_english_51-55",
+   "groupOrder": 55,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "114",
+   "subject": "憲法、法學緒論",
+   "num": "30",
+   "text": [
+    {
+     "k": "stem",
+     "a": "下列何者並非遺囑之方式？\u0007",
+     "b": "下列何者並非遺囑之方式？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "113",
+   "subject": "憲法、法學緒論",
+   "num": "4",
+   "text": [
+    {
+     "k": "A",
+     "a": "§A§ 國民經濟",
+     "b": "國民經濟"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "113",
+   "subject": "憲法、法學緒論",
+   "num": "24",
+   "text": [
+    {
+     "k": "A",
+     "a": "§A§ 抗辯權",
+     "b": "抗辯權"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "113",
+   "subject": "英文",
+   "num": "41-45",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "113_english_41-45",
+   "groupOrder": 43,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "113",
+   "subject": "英文",
+   "num": "41-45",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "113_english_41-45",
+   "groupOrder": 45,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "113",
+   "subject": "國文",
+   "num": "10",
+   "text": [
+    {
+     "k": "B",
+     "a": "§B§ 時間平均分配給兩種家人",
+     "b": "時間平均分配給兩種家人"
+    },
+    {
+     "k": "C",
+     "a": "§C§ 陸地上的家才是真正的家",
+     "b": "陸地上的家才是真正的家"
+    },
+    {
+     "k": "D",
+     "a": "§D§ 海上家人是一種夥伴關係",
+     "b": "海上家人是一種夥伴關係"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "112",
+   "subject": "警察法規",
+   "num": "2",
+   "text": [
+    {
+     "k": "stem",
+     "a": "下列規定何者非由內政部定之？\u0007\u0007\u0007",
+     "b": "下列規定何者非由內政部定之？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "112",
+   "subject": "警察法規",
+   "num": "5",
+   "text": [
+    {
+     "k": "stem",
+     "a": "「警械使用調查小組組織及運作辦法」為下列何種法律性質？\u0007",
+     "b": "「警械使用調查小組組織及運作辦法」為下列何種法律性質？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "112",
+   "subject": "警察法規",
+   "num": "8",
+   "text": [
+    {
+     "k": "stem",
+     "a": "「警察人員使用槍械規範」為下列何種法律性質？\u0007",
+     "b": "「警察人員使用槍械規範」為下列何種法律性質？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "111",
+   "subject": "行政法",
+   "num": "6",
+   "text": [
+    {
+     "k": "C",
+     "a": "委辦 \u0007",
+     "b": "委辦"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "111",
+   "subject": "行政法",
+   "num": "7",
+   "text": [
+    {
+     "k": "stem",
+     "a": "下列何者不具有移送公務員懲戒之權限？\u0007",
+     "b": "下列何者不具有移送公務員懲戒之權限？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "111",
+   "subject": "行政法",
+   "num": "8",
+   "text": [
+    {
+     "k": "stem",
+     "a": "下列何者情形符合公務員服務法之規定？\u0007",
+     "b": "下列何者情形符合公務員服務法之規定？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "111",
+   "subject": "憲法、法學緒論",
+   "num": "22",
+   "text": [
+    {
+     "k": "B",
+     "a": "期約是行賄與受賄雙方所做的不法約定\u0007",
+     "b": "期約是行賄與受賄雙方所做的不法約定"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "110",
+   "subject": "行政法",
+   "num": "4",
+   "text": [
+    {
+     "k": "stem",
+     "a": "下列何者非屬我國現行法之公法人？\u0007\u0007",
+     "b": "下列何者非屬我國現行法之公法人？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "110",
+   "subject": "英文",
+   "num": "41-45",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "110_english_41-45",
+   "groupOrder": 42,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "110",
+   "subject": "英文",
+   "num": "41-45",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "110_english_41-45",
+   "groupOrder": 43,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "110",
+   "subject": "英文",
+   "num": "41-45",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "110_english_41-45",
+   "groupOrder": 44,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "110",
+   "subject": "英文",
+   "num": "41-45",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Choose the correct option",
+     "b": "Choose the correct option"
+    }
+   ],
+   "groupId": "110_english_41-45",
+   "groupOrder": 45,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "114",
+   "subject": "英文",
+   "num": "46-50",
+   "text": [
+    {
+     "k": "stem",
+     "a": "According to the passage,which of the following is similar in meaning to the word “lethal”?\u0007",
+     "b": "According to the passage,which of the following is similar in meaning to the word “lethal”?"
+    }
+   ],
+   "groupId": "114_english_46-50",
+   "groupOrder": 48,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "114",
+   "subject": "英文",
+   "num": "46-50",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007What will our cells become when we lose water 4% of body weight?\u0007\u0007\u0007\u0007",
+     "b": "What will our cells become when we lose water 4% of body weight?"
+    }
+   ],
+   "groupId": "114_english_46-50",
+   "groupOrder": 49,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "114",
+   "subject": "英文",
+   "num": "46-50",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007What stage is it when kidneys are damaged because of dehydration?\u0007\u0007\u0007\u0007",
+     "b": "What stage is it when kidneys are damaged because of dehydration?"
+    },
+    {
+     "k": "D",
+     "a": "Stage 4.\u0007\u0007",
+     "b": "Stage 4."
+    }
+   ],
+   "groupId": "114_english_46-50",
+   "groupOrder": 50,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "110",
+   "subject": "憲法、法學緒論",
+   "num": "13",
+   "text": [
+    {
+     "k": "stem",
+     "a": "關於考試院之職權，下列敘述何者錯誤？\u0007\u0007\u0007",
+     "b": "關於考試院之職權，下列敘述何者錯誤？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "110",
+   "subject": "英文",
+   "num": "46-50",
+   "text": [
+    {
+     "k": "stem",
+     "a": "In what year did Harriet and a small band of soldiers carry out a raid against the Confederates?\u0007",
+     "b": "In what year did Harriet and a small band of soldiers carry out a raid against the Confederates?"
+    }
+   ],
+   "groupId": "110_english_46-50",
+   "groupOrder": 49,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "110",
+   "subject": "英文",
+   "num": "46-50",
+   "text": [
+    {
+     "k": "stem",
+     "a": "\u0007Which of the following best describes the tone of this passage?\u0007\u0007\u0007\u0007",
+     "b": "Which of the following best describes the tone of this passage?"
+    },
+    {
+     "k": "D",
+     "a": "Humorous \u0007\u0007",
+     "b": "Humorous"
+    }
+   ],
+   "groupId": "110_english_46-50",
+   "groupOrder": 50,
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "108",
+   "subject": "行政法",
+   "num": "16",
+   "text": [
+    {
+     "k": "B",
+     "a": "警察於集會遊行現場蒐證\u0007",
+     "b": "警察於集會遊行現場蒐證"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "108",
+   "subject": "憲法、法學緒論",
+   "num": "14",
+   "text": [
+    {
+     "k": "stem",
+     "a": "關於總統職權，下列敘述何者正確？\u0007",
+     "b": "關於總統職權，下列敘述何者正確？"
+    },
+    {
+     "k": "B",
+     "a": "總統對審計長之人事任命，須經行政院院長副署\u0007",
+     "b": "總統對審計長之人事任命，須經行政院院長副署"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "108",
+   "subject": "憲法、法學緒論",
+   "num": "17",
+   "text": [
+    {
+     "k": "stem",
+     "a": "有關主物與從物之關係，下列何者不屬之？\u0007",
+     "b": "有關主物與從物之關係，下列何者不屬之？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "108",
+   "subject": "憲法、法學緒論",
+   "num": "23",
+   "text": [
+    {
+     "k": "stem",
+     "a": "政府所實施之年金制度，係基於憲法下列何項原則之要求？\u0007",
+     "b": "政府所實施之年金制度，係基於憲法下列何項原則之要求？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "108",
+   "subject": "國文",
+   "num": "6",
+   "text": [
+    {
+     "k": "B",
+     "a": "動作靈活可以出奇制勝\u0007",
+     "b": "動作靈活可以出奇制勝"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "106",
+   "subject": "憲法、法學緒論",
+   "num": "6",
+   "text": [
+    {
+     "k": "stem",
+     "a": "國家賠償之訴訟，受損害人原則上應向何機關提起損害賠償之訴？\u0007\u0007",
+     "b": "國家賠償之訴訟，受損害人原則上應向何機關提起損害賠償之訴？"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "21",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Community policing is arguably the single most extended",
+     "b": "Community policing is arguably the single most extended ________ in policing worldwide."
+    },
+    {
+     "k": "A",
+     "a": "B0\u0002 in policing worldwide.stable",
+     "b": "stable"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "22",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Cooperative structures that",
+     "b": "Cooperative structures that ________ the exchange of information between police agencies were first established at the beginning of the 20th century."
+    },
+    {
+     "k": "A",
+     "a": "B1\u0002 the exchange of information between police agencies were first established at the beginning of the 20th century.gentle",
+     "b": "gentle"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "23",
+   "text": [
+    {
+     "k": "stem",
+     "a": "It is difficult to prevent all accidents.It is unlikely to be totally",
+     "b": "It is difficult to prevent all accidents.It is unlikely to be totally ________ natural disasters."
+    },
+    {
+     "k": "A",
+     "a": "B2\u0002 natural disasters.free from",
+     "b": "free from"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "24",
+   "text": [
+    {
+     "k": "stem",
+     "a": "The National Rescue Command Center shoulders a very important and huge mission in",
+     "b": "The National Rescue Command Center shoulders a very important and huge mission in ________ peoples’ lives and properties."
+    },
+    {
+     "k": "A",
+     "a": "B3\u0002 peoples’ lives and properties.unwilling",
+     "b": "unwilling"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "25",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Analysis of fingerprints is probably the most",
+     "b": "Analysis of fingerprints is probably the most ________ use of forensic science."
+    },
+    {
+     "k": "A",
+     "a": "B4\u0002 use of forensic science.exclude",
+     "b": "exclude"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "26",
+   "text": [
+    {
+     "k": "stem",
+     "a": "If the victim’s actions helped the offender commit the crime,then changes in victim behavior should assist in",
+     "b": "If the victim’s actions helped the offender commit the crime,then changes in victim behavior should assist in ________ the crime."
+    },
+    {
+     "k": "A",
+     "a": "B5\u0002 the crime.preventing",
+     "b": "preventing"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "27",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Domestic violence often",
+     "b": "Domestic violence often ________ high level of police calls-for-service."
+    },
+    {
+     "k": "A",
+     "a": "B6\u0002 high level of police calls-for-service.generates",
+     "b": "generates"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "28",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Arrest remains an important",
+     "b": "Arrest remains an important ________ in controlling repeat domestic violence."
+    },
+    {
+     "k": "A",
+     "a": "B7\u0002 in controlling repeat domestic violence.distinguish",
+     "b": "distinguish"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "29",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Guns in the hands of criminals and juveniles are crime facilitators that are of great",
+     "b": "Guns in the hands of criminals and juveniles are crime facilitators that are of great ________ to police departments."
+    },
+    {
+     "k": "A",
+     "a": "B8\u0002 to police departments.worry",
+     "b": "worry"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "30",
+   "text": [
+    {
+     "k": "stem",
+     "a": "The gangsters were",
+     "b": "The gangsters were ________ during a police raid in a night club."
+    },
+    {
+     "k": "A",
+     "a": "B9\u0002 during a police raid in a night club.busted",
+     "b": "busted"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "31",
+   "text": [
+    {
+     "k": "stem",
+     "a": "The DNA evidence was",
+     "b": "The DNA evidence was ________ because of improper handling process."
+    },
+    {
+     "k": "A",
+     "a": "B10\u0002 because of improper handling process.suspended",
+     "b": "suspended"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "32",
+   "text": [
+    {
+     "k": "stem",
+     "a": "All his money",
+     "b": "All his money ________ missing."
+    },
+    {
+     "k": "A",
+     "a": "B11\u0002 missing.went",
+     "b": "went"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "34",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Both Mary and I teach at Central Police University,so we are",
+     "b": "Both Mary and I teach at Central Police University,so we are ________."
+    },
+    {
+     "k": "A",
+     "a": "B12\u0002.soulmates",
+     "b": "soulmates"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "35",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Smith finally",
+     "b": "Smith finally ________ stealing his father’s watch."
+    },
+    {
+     "k": "A",
+     "a": "B13\u0002 stealing his father’s watch.talked",
+     "b": "talked"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "36",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Several studies found that police rapid response had little",
+     "b": "Several studies found that police rapid response had little ________ on clearance rate."
+    },
+    {
+     "k": "A",
+     "a": "B14\u0002 on clearance rate.preservative",
+     "b": "preservative"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "37",
+   "text": [
+    {
+     "k": "stem",
+     "a": "Whenever and wherever disasters and accidents",
+     "b": "Whenever and wherever disasters and accidents ________,they can engage in rescue operation at first minute."
+    },
+    {
+     "k": "A",
+     "a": "B15\u0002,they can engage in rescue operation at first minute.formula",
+     "b": "formula"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "38",
+   "text": [
+    {
+     "k": "stem",
+     "a": "The public police of every country are the",
+     "b": "The public police of every country are the ________ of the peculiar social,economic,and political history of that country."
+    },
+    {
+     "k": "A",
+     "a": "B16\u0002 of the peculiar social,economic,and political history of that country.result",
+     "b": "result"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "39",
+   "text": [
+    {
+     "k": "stem",
+     "a": "There is a range of methods that can be applied to the comparative study of policing,which can be",
+     "b": "There is a range of methods that can be applied to the comparative study of policing,which can be ________ as case studies or statistical analysis."
+    },
+    {
+     "k": "A",
+     "a": "B17\u0002 as case studies or statistical analysis.sloped",
+     "b": "sloped"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "英文",
+   "num": "40",
+   "text": [
+    {
+     "k": "stem",
+     "a": "The government may lack the",
+     "b": "The government may lack the ________ to control its territory and maintain social order."
+    },
+    {
+     "k": "A",
+     "a": "B18\u0002 to control its territory and maintain social order.competence",
+     "b": "competence"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹後半與空格原被併入(A)選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "112",
+   "subject": "國文",
+   "num": "29",
+   "text": [
+    {
+     "k": "A",
+     "a": "「肉臊(ㄗㄠˋ)飯」的肥瘦肉比例均衡不油膩 ㄠˋ)冰」為小吃之行畫上完美句點",
+     "b": "「肉臊(ㄗㄠˋ)飯」的肥瘦肉比例均衡不油膩"
+    },
+    {
+     "k": "E",
+     "a": "最後再來一盤芒果「刨(",
+     "b": "最後再來一盤芒果「刨(ㄅㄠˋ)冰」為小吃之行畫上完美句點"
+    }
+   ],
+   "noteAdd": "【題目更正】選項文字錯位，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "112",
+   "subject": "憲法、法學緒論",
+   "num": "36",
+   "text": [
+    {
+     "k": "stem",
+     "a": "依據憲法法庭111年憲判字第16號【司法警察",
+     "b": "依據憲法法庭111年憲判字第16號【司法警察(官)採尿取證案】判決,《刑事訴訟法》205條之2關於採取尿液部分之規定(下稱系爭規定),下列敘述何者正確?"
+    },
+    {
+     "k": "A",
+     "a": "官)採尿取證案】判決,《刑事訴訟法》205條之2關於採取尿液部分之規定系爭規定僅適用非侵入性方式採取尿液規範",
+     "b": "系爭規定僅適用非侵入性方式採取尿液規範"
+    },
+    {
+     "k": "B",
+     "a": "下稱系爭規定),下列敘述何者正確?系爭規定不符《憲法》正當法律程序原則之要求",
+     "b": "系爭規定不符《憲法》正當法律程序原則之要求"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹被拆進選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "113",
+   "subject": "國文",
+   "num": "8",
+   "text": [
+    {
+     "k": "stem",
+     "a": "請將下列各中國古典書籍,依照成書時間先後加以排列:",
+     "b": "請將下列各中國古典書籍,依照成書時間先後加以排列:(甲)《文心雕龍》(乙)《史記》(丙)《明夷待訪錄》(丁)《資治通鑑》(戊)《呂氏春秋》"
+    },
+    {
+     "k": "A",
+     "a": "甲)《文心雕龍》 戊甲乙丁丙",
+     "b": "戊甲乙丁丙"
+    },
+    {
+     "k": "B",
+     "a": "乙)《史記》 戊乙甲丁丙",
+     "b": "戊乙甲丁丙"
+    },
+    {
+     "k": "C",
+     "a": "丙)《明夷待訪錄》 乙甲戊丁丙",
+     "b": "乙甲戊丁丙"
+    },
+    {
+     "k": "D",
+     "a": "丁)《資治通鑑》 乙甲戊丙丁",
+     "b": "乙甲戊丙丁"
+    }
+   ],
+   "noteAdd": "【題目更正】書目原被拆進選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "112",
+   "subject": "警察勤務",
+   "num": "5",
+   "text": [
+    {
+     "k": "stem",
+     "a": "依據「警察機關設置及巡簽巡邏箱實施要點」,有關巡邏區",
+     "b": "依據「警察機關設置及巡簽巡邏箱實施要點」,有關巡邏區(線)陳報所屬上級機關(分局或警察局)列管,至少多久檢討1次?"
+    },
+    {
+     "k": "A",
+     "a": "線)陳報所屬上級機關 3 個月",
+     "b": "3 個月"
+    },
+    {
+     "k": "B",
+     "a": "分局或警察局)列管,至少多久檢討1 次?6 個月",
+     "b": "6 個月"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹被拆進選項，依官方試題還原。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "107",
+   "subject": "警察勤務",
+   "num": "15",
+   "text": [
+    {
+     "k": "stem",
+     "a": "警察對於曾犯「中華民國刑法」條文規範之罪，得定期實施查訪之治安顧慮人口，下列哪一項符合其規定？①②③④刑法第346條；②刑法第348條；③刑法第322條；④刑法第320條",
+     "b": "警察對於曾犯「中華民國刑法」條文規範之罪，得定期實施查訪之治安顧慮人口，下列哪一項符合其規定？①刑法第346條；②刑法第348條；③刑法第322條；④刑法第320條"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹多出「②③④」，依官方試題更正。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "113",
+   "subject": "警察勤務",
+   "num": "16",
+   "text": [
+    {
+     "k": "stem",
+     "a": "出勤及收勤管制為勤務指揮中心管制項目之一,警察人員於執行何種勤務,均應向勤指中心報告?①勤區查察②巡邏③臨檢④守望⑤備勤⑤",
+     "b": "出勤及收勤管制為勤務指揮中心管制項目之一,警察人員於執行何種勤務,均應向勤指中心報告?①勤區查察②巡邏③臨檢④守望⑤備勤"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "106",
+   "subject": "憲法、法學緒論",
+   "num": "21",
+   "text": [
+    {
+     "k": "A",
+     "a": "按加保期間高 60 個月之月投保薪資予以平均計算",
+     "b": "按加保期間最高 60 個月之月投保薪資予以平均計算"
+    },
+    {
+     "k": "B",
+     "a": "按加保期間高20個月之月投保薪資予以平均計算",
+     "b": "按加保期間最高20個月之月投保薪資予以平均計算"
+    },
+    {
+     "k": "D",
+     "a": "按加保期間高10個月之月投保薪資予以平均計算",
+     "b": "按加保期間最高10個月之月投保薪資予以平均計算"
+    }
+   ],
+   "noteAdd": "【題目更正】選項漏「最」字，依官方試題更正。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "刑法與刑事訴訟法",
+   "num": "9",
+   "text": [
+    {
+     "k": "B",
+     "a": "都可扣押，因可證明甲對乙及丙分別犯有竊盜罪之事實",
+     "b": "皆可扣押，因可證明甲對乙及丙分別犯有竊盜罪之事實"
+    }
+   ],
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "107",
+   "subject": "刑法與刑事訴訟法",
+   "num": "22",
+   "text": [
+    {
+     "k": "stem",
+     "a": "下列甲之行為，依刑法規定，何者成立犯罪？",
+     "b": "下列甲之行為，依刑法規定，何者不成立犯罪？"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹依官方試題原文更正（題庫原作「何者成立犯罪」）；答案仍依官方。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "108",
+   "subject": "警察勤務",
+   "num": "40",
+   "text": [
+    {
+     "k": "stem",
+     "a": "依據「治安顧慮人口查訪作業規定」，查訪對象如有下列哪些情形者，不應增加查訪次數？",
+     "b": "依據「治安顧慮人口查訪作業規定」，查訪對象如有下列哪些情形者，應增加查訪次數？"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹依官方試題原文更正（題庫原作「不應增加查訪次數」）；答案仍依官方。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "111",
+   "subject": "警察勤務",
+   "num": "39",
+   "text": [
+    {
+     "k": "stem",
+     "a": "依據「警察機關查獲職業性大賭場認定基準」規定，凡查獲賭博案件，經查明有意圖營利，供給賭博場所或聚眾賭博，合乎下列條件之一者，認定為職業性大賭場，不包含：",
+     "b": "依據「警察機關查獲職業性大賭場認定基準」規定，凡查獲賭博案件，經查明有意圖營利，供給賭博場所或聚眾賭博，合乎下列條件之一者，認定為職業性大賭場，包含："
+    }
+   ],
+   "noteAdd": "【題目更正】題幹依官方試題原文更正（題庫原作「不包含」）；答案仍依官方。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "115",
+   "subject": "警察勤務",
+   "num": "17",
+   "text": [
+    {
+     "k": "stem",
+     "a": "警勤區轄境圖，應標示警勤區內之事項，包括下列哪一列舉之選項？",
+     "b": "警勤區轄境圖，應標示警勤區內之事項，不包括下列哪一列舉之選項？"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹依官方試題原文更正（題庫原作「包括下列哪一列舉之選項」）；答案仍依官方。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "115",
+   "subject": "警察勤務",
+   "num": "9",
+   "text": [
+    {
+     "k": "stem",
+     "a": "依據「警察機關執行勤務之警力數編配及應勤裝備攜行規定」，員警執行機車巡邏勤務時，關於防彈衣的穿著規定何者為非？",
+     "b": "依據「警察機關執行勤務之警力數編配及應勤裝備攜行規定」，員警執行機車巡邏勤務時，關於防彈衣的穿著規定為何？"
+    }
+   ],
+   "noteAdd": "【題目更正】題幹依官方試題原文更正（題庫原作「關於防彈衣的穿著規定何者為非」）；答案仍依官方。（2026-12-05 對照官方試題）",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "107",
+   "subject": "刑法與刑事訴訟法",
+   "num": "11",
+   "from": "CD",
+   "answer": "C",
+   "alt": [
+    "D"
+   ],
+   "noteAdd": "【官方】本題官方答案為(C)或(D)，擇一即給分（非複選）；平台原寫作CD，已改為單選並接受各答案（中央警察大學107年警佐班、消佐班及海佐班試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "107",
+   "subject": "刑法與刑事訴訟法",
+   "num": "15",
+   "from": "BC",
+   "answer": "B",
+   "alt": [
+    "C"
+   ],
+   "noteAdd": "【官方】本題官方答案為(B)或(C)，擇一即給分（非複選）；平台原寫作BC，已改為單選並接受各答案（中央警察大學107年警佐班、消佐班及海佐班試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "107",
+   "subject": "刑法與刑事訴訟法",
+   "num": "22",
+   "free": true,
+   "noteAdd": "【官方】本題官方一律給分（中央警察大學107年警佐班、消佐班及海佐班試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "109",
+   "subject": "警察勤務",
+   "num": "36",
+   "altFor": "ACDE",
+   "alt": [
+    "ACE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(ACDE)或(ACE)，均給分（中央警察大學109年警佐班、消佐班試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "110",
+   "subject": "刑法與刑事訴訟法",
+   "num": "19",
+   "from": "AC",
+   "answer": "A",
+   "alt": [
+    "C"
+   ],
+   "noteAdd": "【官方】本題官方答案為(A)或(C)，擇一即給分（非複選）；平台原寫作AC，已改為單選並接受各答案（中央警察大學110年警佐班、消佐班試題解答-釋疑更正版1100317；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "111",
+   "subject": "警察勤務",
+   "num": "12",
+   "from": "AB",
+   "answer": "A",
+   "alt": [
+    "B"
+   ],
+   "noteAdd": "【官方】本題官方答案為(A)或(B)，擇一即給分（非複選）；平台原寫作AB，已改為單選並接受各答案（中央警察大學111年警佐班、消佐班、海佐班試題解答-釋疑修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "111",
+   "subject": "警察勤務",
+   "num": "26",
+   "altFor": "ABC",
+   "alt": [
+    "AC"
+   ],
+   "noteAdd": "【官方】本題官方答案為(AC)或(ABC)，均給分（中央警察大學111年警佐班、消佐班、海佐班試題解答-釋疑修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "111",
+   "subject": "警察勤務",
+   "num": "39",
+   "free": true,
+   "noteAdd": "【官方】本題官方一律給分（中央警察大學111年警佐班、消佐班、海佐班試題解答-釋疑修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "114",
+   "subject": "警察法規",
+   "num": "2",
+   "from": "ACD",
+   "answer": "A",
+   "alt": [
+    "C",
+    "D"
+   ],
+   "noteAdd": "【官方】本題官方答案為(A)或(C)或(D)，擇一即給分（非複選）；平台原寫作ACD，已改為單選並接受各答案（中央警察大學114年警佐及消佐班試題解答-修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "115",
+   "subject": "刑法與刑事訴訟法",
+   "num": "17",
+   "from": "BC",
+   "answer": "B",
+   "alt": [
+    "C"
+   ],
+   "noteAdd": "【官方】本題官方答案為(B)或(C)，擇一即給分（非複選）；平台原寫作BC，已改為單選並接受各答案（中央警察大學115年警佐消佐及海佐班試題解答更正版(115.3.16釋疑會議決議)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "115",
+   "subject": "警察勤務",
+   "num": "30",
+   "altFor": "CDE",
+   "alt": [
+    "CE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(CE)或(CDE)，均給分（中央警察大學115年警佐消佐及海佐班試題解答更正版(115.3.16釋疑會議決議)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "115",
+   "subject": "警察法規",
+   "num": "28",
+   "altFor": "ABDE",
+   "alt": [
+    "ABE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(ABE)或(ABDE)，均給分（中央警察大學115年警佐消佐及海佐班試題解答更正版(115.3.16釋疑會議決議)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警佐班",
+   "year": "115",
+   "subject": "警察法規",
+   "num": "29",
+   "altFor": "ABC",
+   "alt": [
+    "AB"
+   ],
+   "noteAdd": "【官方】本題官方答案為(AB)或(ABC)，均給分（中央警察大學115年警佐消佐及海佐班試題解答更正版(115.3.16釋疑會議決議)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "106",
+   "subject": "刑法與刑事訴訟法",
+   "num": "20",
+   "from": "BD",
+   "answer": "B",
+   "alt": [
+    "D"
+   ],
+   "noteAdd": "【官方】本題官方答案為(B)或(D)，擇一即給分（非複選）；平台原寫作BD，已改為單選並接受各答案（中央警察大學106年二技--試題解答修正版(二)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "107",
+   "subject": "警察勤務",
+   "num": "17",
+   "from": "AB",
+   "answer": "A",
+   "alt": [
+    "B"
+   ],
+   "noteAdd": "【官方】本題官方答案為(A)或(B)，擇一即給分（非複選）；平台原寫作AB，已改為單選並接受各答案（中央警察大學107年二技--試題解答修正版(二)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "107",
+   "subject": "警察勤務",
+   "num": "36",
+   "altFor": "ABDE",
+   "alt": [
+    "ABD"
+   ],
+   "noteAdd": "【官方】本題官方答案為(ABDE)或(ABD)，均給分（中央警察大學107年二技--試題解答修正版(二)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "刑法與刑事訴訟法",
+   "num": "1",
+   "from": "AC",
+   "answer": "A",
+   "alt": [
+    "C"
+   ],
+   "noteAdd": "【官方】本題官方答案為(A)或(C)，擇一即給分（非複選）；平台原寫作AC，已改為單選並接受各答案（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "刑法與刑事訴訟法",
+   "num": "13",
+   "from": "AB",
+   "answer": "A",
+   "alt": [
+    "B"
+   ],
+   "noteAdd": "【官方】本題官方答案為(A)或(B)，擇一即給分（非複選）；平台原寫作AB，已改為單選並接受各答案（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "刑法與刑事訴訟法",
+   "num": "40",
+   "altFor": "ABCDE",
+   "alt": [
+    "ABCE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(ABCDE)或(ABCE)，均給分（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "警察勤務",
+   "num": "10",
+   "from": "BD",
+   "answer": "B",
+   "alt": [
+    "D"
+   ],
+   "noteAdd": "【官方】本題官方答案為(B)或(D)，擇一即給分（非複選）；平台原寫作BD，已改為單選並接受各答案（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "警察勤務",
+   "num": "27",
+   "altFor": "BDE",
+   "alt": [
+    "DE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(BDE)或(DE)，均給分（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "警察勤務",
+   "num": "33",
+   "altFor": "ABCE",
+   "alt": [
+    "ACE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(ABCE)或(ACE)，均給分（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "警察勤務",
+   "num": "37",
+   "altFor": "ABE",
+   "alt": [
+    "B"
+   ],
+   "noteAdd": "【官方】本題官方答案為(ABE)或(B)，均給分（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "108",
+   "subject": "警察法規",
+   "num": "26",
+   "altFor": "BCD",
+   "alt": [
+    "BCDE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(BCD)或(BCDE)，均給分（中央警察大學108年二技--試題解答修正版；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "刑法與刑事訴訟法",
+   "num": "20",
+   "free": true,
+   "noteAdd": "【官方】本題官方一律給分（中央警察大學109年二技--試題解答公告版(修正版)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "刑法與刑事訴訟法",
+   "num": "24",
+   "altFor": "BD",
+   "alt": [
+    "D"
+   ],
+   "noteAdd": "【官方】本題官方答案為(BD)或(D)，均給分（中央警察大學109年二技--試題解答公告版(修正版)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "刑法與刑事訴訟法",
+   "num": "38",
+   "altFor": "ABD",
+   "alt": [
+    "AD"
+   ],
+   "noteAdd": "【官方】本題官方答案為(ABD)或(AD)，均給分（中央警察大學109年二技--試題解答公告版(修正版)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "憲法、法學緒論",
+   "num": "38",
+   "altFor": "BE",
+   "alt": [
+    "BDE"
+   ],
+   "noteAdd": "【官方】本題官方答案為(BE)或(BDE)，均給分（中央警察大學109年二技--試題解答公告版(修正版)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "109",
+   "subject": "警察勤務",
+   "num": "39",
+   "free": true,
+   "noteAdd": "【官方】本題官方一律給分（中央警察大學109年二技--試題解答公告版(修正版)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "110",
+   "subject": "警察勤務",
+   "num": "38",
+   "altFor": "BCD",
+   "alt": [
+    "CD"
+   ],
+   "noteAdd": "【官方】本題官方答案為(CD)或(BCD)，均給分（中央警察大學110學年度二技入學考試--試題解答(修正版)；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "111",
+   "subject": "警察法規",
+   "num": "38",
+   "altFor": "BCD",
+   "alt": [
+    "BC"
+   ],
+   "noteAdd": "【官方】本題官方答案為(BC)或(BCD)，均給分（中央警察大學試題疑義後答案；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "警大二技",
+   "year": "112",
+   "subject": "英文",
+   "num": "2",
+   "from": "AD",
+   "answer": "A",
+   "alt": [
+    "D"
+   ],
+   "noteAdd": "【官方】本題官方答案為(A)或(D)，擇一即給分（非複選）；平台原寫作AD，已改為單選並接受各答案（中央警察大學112學年度二技入學考試--試題解答(修正版)112.5.24；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "111",
+   "subject": "警察法規",
+   "num": "4",
+   "free": true,
+   "noteAdd": "【官方】本題官方一律給分（考選部111年公務人員特種考試警察人員三等考試警察法規測驗題標準答案更正；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "三等考試",
+   "year": "111",
+   "subject": "警察法規",
+   "num": "5",
+   "altFor": "C",
+   "alt": [
+    "A",
+    "B"
+   ],
+   "noteAdd": "【官方】本題官方答案為(C)或(A)或(B)，均給分（考選部111年公務人員特種考試警察人員三等考試警察法規測驗題標準答案更正；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "107",
+   "subject": "國文",
+   "num": "1",
+   "altFor": "B",
+   "alt": [
+    "D"
+   ],
+   "noteAdd": "【官方】本題官方答案為(B)或(D)，均給分（考選部107年公務人員升官等考試國文測驗題標準答案更正；2026-12-05 核對）。",
+   "round": "2026-12-05"
+  },
+  {
+   "exam": "升官等",
+   "year": "109",
+   "subject": "行政法",
+   "num": "28",
+   "altFor": "B",
+   "alt": [
+    "D",
+    "BD"
+   ],
+   "noteAdd": "【官方】本題官方答案為(B)或(D)或(BD)，均給分（考選部109年公務人員升官等考試行政法測驗題標準答案更正；2026-12-05 核對）。",
+   "round": "2026-12-05"
   }
  ]
 }

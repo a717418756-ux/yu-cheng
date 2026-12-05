@@ -2937,7 +2937,7 @@ async function applyExamFixes(){  try{
   const work = new Map(), lines = [], skipped = [], lawFx = [];
   for(const f of fx.fixes){
     if(f.lawContent || f.lawNew){ lawFx.push(f); continue; }
-    const q = qs.find(q => q.exam === f.exam && String(q.year) === f.year && q.subject === f.subject &&
+    const q = qs.find(q => q.type !== 'es' && q.exam === f.exam && String(q.year) === f.year && q.subject === f.subject &&   // 申論題與選擇題可能同題號
       (f.groupId ? (q.groupId === f.groupId && q.groupOrder === f.groupOrder) : String(q.num) === f.num));
     if(!q) continue;
     // 同一題可能有好幾筆更正（換解析＋補法條…）：累加在同一份工作副本上，避免後一筆蓋掉前一筆
@@ -2975,6 +2975,15 @@ async function applyExamFixes(){  try{
       const have = new Set((n.relatedLaws || []).map(l => typeof l === 'string' ? l : (l?.ref || '')));
       const add = f.addLaws.filter(r => !have.has(r));
       if(add.length){ n.relatedLaws = [...(n.relatedLaws || []), ...add.map(ref => ({ ref }))]; changed = true; lines.push(tag + '補關聯法條 ' + add.join('、')); }
+    }
+    // v4.95 題目／選項文字對照官方試卷更正：只換仍是原文（a）的欄位，你改過的不動
+    if(Array.isArray(f.text)){
+      let hit = 0;
+      for(const x of f.text){
+        if(x.k === 'stem'){ if(n.stem === x.a){ n.stem = x.b; hit++; } }
+        else if(n.options && n.options[x.k] === x.a){ n.options = Object.assign({}, n.options, { [x.k]: x.b }); hit++; }
+      }
+      if(hit){ changed = true; lines.push(tag + '題目文字依官方試卷更正 ' + hit + ' 處'); }
     }
     if(f.setNum && String(n.num) === (f.numFrom || '')){ n.num = f.setNum; changed = true; lines.push(f.year + ' ' + f.exam + ' ' + f.subject + '：補題號 ' + f.setNum); }
     if(changed) work.set(q.id, n);
