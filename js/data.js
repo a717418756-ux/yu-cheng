@@ -3016,7 +3016,7 @@ async function applyExamFixes(){  try{
     }
   }
   // v4.91 補入官方考古題（data/exam_adds.json）：題庫沒有的（考試別＋年度＋科目＋題號／題組序）才新增
-  // v4.93 先前由本檔補入、你沒改過說明的題目（舊說明是新版的開頭），只更新題目文字、選項、說明（補修法註記），答案與作答紀錄不動
+  // v4.93 先前由本檔補入、你沒改過說明的題目（舊說明是新版的開頭），只更新題目文字、選項、說明、題組歸屬（v4.94），答案與作答紀錄不動
   const adds = [], refresh = [];
   try{
     const ra = await fetch('data/exam_adds.json', { cache:'no-store' });
@@ -3026,8 +3026,8 @@ async function applyExamFixes(){  try{
       for(const a of (await ra.json()).adds || []){
         const o = have.get(k(a));
         if(o){
-          if(o.note && a.note && a.note.startsWith(o.note) && (['stem', 'groupStem', 'note'].some(f => (o[f] || '') !== (a[f] || '')) || JSON.stringify(o.options) !== JSON.stringify(a.options))){
-            refresh.push(Object.assign(o, { stem:a.stem, groupStem:a.groupStem, options:a.options, note:a.note }));
+          if(o.note && a.note && a.note.startsWith(o.note) && (['stem', 'groupStem', 'groupId', 'note'].some(f => (o[f] || '') !== (a[f] || '')) || JSON.stringify(o.options) !== JSON.stringify(a.options))){
+            refresh.push(Object.assign(o, { stem:a.stem, groupStem:a.groupStem, groupId:a.groupId, groupOrder:a.groupOrder, num:a.num, options:a.options, note:a.note }));
             const t = a.year + ' ' + a.exam + ' ' + a.subject; rf[t] = (rf[t] || 0) + 1;
           }
           continue;
