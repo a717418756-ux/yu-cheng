@@ -2981,7 +2981,9 @@ async function applyExamFixes(){  try{
       let hit = 0;
       for(const x of f.text){
         if(x.k === 'stem'){ if(n.stem === x.a){ n.stem = x.b; hit++; } }
-        else if(n.options && n.options[x.k] === x.a){ n.options = Object.assign({}, n.options, { [x.k]: x.b }); hit++; }
+        else if(n.options && n.options[x.k] === x.a){   // b 為 null：刪除多出來的選項
+          const o = Object.assign({}, n.options); if(x.b == null) delete o[x.k]; else o[x.k] = x.b; n.options = o; hit++;
+        }
       }
       if(hit){ changed = true; lines.push(tag + '題目文字依官方試卷更正 ' + hit + ' 處'); }
     }
