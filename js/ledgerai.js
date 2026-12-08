@@ -3,6 +3,7 @@
 //   照片只在記憶體裡縮小後送去辨識，不存檔。金鑰存 settings 的 gemini_api_key（跟 Azure 金鑰一樣，還原時不蓋掉本機的）
 //   名稱規則：只寫店家／品牌的通用名稱，台灣有慣用中文名就用中文名；已經記過的同一家店沿用舊寫法
 //   整理舊名稱：把寫法不同的同一家店列出「舊名 → 新名」，勾選的才改，只改備註
+//   通知記帳（v4.98）：待確認卡片可拍收據補名稱、分類；記一筆拍的收據若對到待確認的通知，可合併成一筆（不重複記）
 // ════════════════════════════════════════════════════════════
 const _AI_KEY = 'gemini_api_key';
 const _AI_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
@@ -49,37 +50,87 @@ function _aiShrink(file){
 
 // ── 記一筆：📷 拍收據 ─────────────────────────────────────
 function _aiLdBtn(){
-  return `<label class="spl-ldbtn ai-ldbtn">📷 拍收據自動填<input type="file" accept="image/*" hidden onchange="_aiScan(this)"></label>`;
+  return `<label class="spl-ldbtn ai-ldbtn">📷 拍收據自動填<input type="file" accept="image/*" hidden onchange="_aiScan(this)"></label><div id="ai-match"></div>`;
+}
+// 收據 → { name, amount, currency, date, cat }（cat 只會是 type 那邊現有的分類，不是就留空）
+async function _aiReceipt(f, type){
+  const cfg = await _ldCfg(), cats = cfg.cats[type === 'in' ? 'in' : 'out'].filter(c => !c.hidden), curs = _ldCurs();
+  const names = (await _aiNames()).slice(0, 200).map(x => x[0]);
+  const prompt = '這是一張收據或發票的照片。讀出：店家名稱、實付總金額（含稅、扣除折扣後的最後金額，不是小計）、幣別、消費日期。\n' + _AI_RULE +
+    (names.length ? '\n以下是已經記過的名稱，同一家店請完全沿用這裡的寫法：' + names.join('、') : '') +
+    '\n分類從這些 id 選一個最合適的：' + cats.map(c => c.id + '=' + c.name).join('、') +
+    '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。';
+  const r = await _aiCall([{ text:prompt }, { inline_data:{ mime_type:'image/jpeg', data:await _aiShrink(f) } }], {
+    type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' } },
+    required:['name', 'amount', 'currency', 'date', 'cat'] });
+  if(!(r.amount > 0)) throw new Error('看不出是收據，請再拍清楚一點');
+  r.name = String(r.name || '').trim().slice(0, 80);
+  r.amount = Math.round(r.amount * 100) / 100;
+  r.currency = String(r.currency || '').toUpperCase(); if(!curs.includes(r.currency)) r.currency = '';
+  r.date = /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today() ? r.date : '';
+  if(!cats.some(c => c.id === r.cat)) r.cat = '';
+  return r;
 }
 async function _aiScan(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
   const ov = document.getElementById('ld-ed'); if(!f || !ov) return;
-  const btn = ov.querySelector('.ai-ldbtn'), lbl = btn && btn.firstChild;
+  const lbl = ov.querySelector('.ai-ldbtn')?.firstChild;
   try{
     if(lbl) lbl.textContent = '⏳ 辨識中…';
-    const cfg = await _ldCfg(), cats = cfg.cats.out.filter(c => !c.hidden), curs = _ldCurs();
-    const names = (await _aiNames()).slice(0, 200).map(x => x[0]);
-    const prompt = '這是一張收據或發票的照片。讀出：店家名稱、實付總金額（含稅、扣除折扣後的最後金額，不是小計）、幣別、消費日期。\n' + _AI_RULE +
-      (names.length ? '\n以下是已經記過的名稱，同一家店請完全沿用這裡的寫法：' + names.join('、') : '') +
-      '\n分類從這些 id 選一個最合適的：' + cats.map(c => c.id + '=' + c.name).join('、') +
-      '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。';
-    const r = await _aiCall([{ text:prompt }, { inline_data:{ mime_type:'image/jpeg', data:await _aiShrink(f) } }], {
-      type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' } },
-      required:['name', 'amount', 'currency', 'date', 'cat'] });
+    const r = await _aiReceipt(f, 'out');
     if(!document.getElementById('ld-ed')) return;
-    if(!(r.amount > 0)){ toast('看不出是收據，請再拍清楚一點'); return; }
     if(ov._type !== 'out') _ldType('out');
-    document.getElementById('ld-amt').value = String(Math.round(r.amount * 100) / 100);
-    const cs = document.getElementById('ld-cur'), cur = String(r.currency || '').toUpperCase();
-    if(curs.includes(cur)){ if(cs.value !== cur){ cs.value = cur; await _ldCur(); } }
+    document.getElementById('ld-amt').value = String(r.amount);
+    const cs = document.getElementById('ld-cur');
+    if(r.currency){ if(cs.value !== r.currency){ cs.value = r.currency; await _ldCur(); } }
     else toast('幣別不在清單裡，請自己選幣別', 3500);
-    if(/^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today()){ document.getElementById('ld-date').value = r.date; if(typeof _evEdDate === 'function') _evEdDate(); }
-    if(r.name) document.getElementById('ld-note').value = String(r.name).trim().slice(0, 80);
-    if(cats.some(c => c.id === r.cat)){ ov._cat = r.cat; _ldRenderCats(); }
+    if(r.date){ document.getElementById('ld-date').value = r.date; if(typeof _evEdDate === 'function') _evEdDate(); }
+    if(r.name) document.getElementById('ld-note').value = r.name;
+    if(r.cat){ ov._cat = r.cat; _ldRenderCats(); }
     _ldAmtHint();
-    toast('已填好，請確認後按儲存', 3000);
+    if(!_aiMatch(r)) toast('已填好，請確認後按儲存', 3000);
   }catch(e){ toast(e.message || String(e), 3500); }
   finally{ if(lbl) lbl.textContent = '📷 拍收據自動填'; }
+}
+// 待確認的通知裡有同一筆（日期差 1 天內、台幣金額差 3% 內）：提示合併，用通知的實際扣款金額和帳戶，名稱、分類用收據的
+function _aiMatch(r){
+  const box = document.getElementById('ai-match'); if(!box) return false;
+  box.innerHTML = '';
+  const items = typeof _LN !== 'undefined' ? _LN.items || [] : [];
+  const twd = r.currency === 'TWD' ? r.amount : r.currency && +document.getElementById('ld-rate')?.value > 0 ? r.amount * +document.getElementById('ld-rate').value : 0;
+  const d0 = r.date || document.getElementById('ld-date').value, day = s => Date.parse(s) / 864e5;
+  const it = twd > 0 && items.filter(x => !x.p.weak && !x.p.skip && x.p.type === 'out').map(x => ({ x, a:(_LN.edit[x.id] || _lnDefaults(x)).amount }))
+    .filter(o => o.a > 0 && Math.abs(o.a - twd) <= Math.max(1, twd * (r.currency === 'TWD' ? 0 : 0.03)) && Math.abs(day(o.x.date) - day(d0)) <= 1)
+    .sort((a, b) => Math.abs(a.a - twd) - Math.abs(b.a - twd))[0];
+  if(!it) return false;
+  box.innerHTML = `<div class="ai-match">🔔 這張收據可能是「${esc(it.x.app)}」${+it.x.date.slice(5,7)}/${+it.x.date.slice(8)} 的通知（台幣 ${_ldMoney(it.a)}）
+    <button class="plan-ed-save" onclick="_aiMerge('${it.x.id}')">合併成一筆</button><small>用通知的扣款金額和帳戶，名稱、分類用收據的；不合併就照常按儲存</small></div>`;
+  return true;
+}
+async function _aiMerge(id){
+  const ov = document.getElementById('ld-ed'), it = _LN.items.find(x => x.id === id); if(!ov || !it){ toast('這則通知已經處理過了'); return; }
+  const e = Object.assign({}, _LN.edit[id] || _lnDefaults(it), { merchant:document.getElementById('ld-note').value.trim(), cat:ov._cat || (_LN.edit[id] || _lnDefaults(it)).cat });
+  const t = await _lnRecord(it, e, false);
+  await _ldBudgetWarn(t);
+  _lnDrop([id]); ov.remove(); _LD.month = t.date.slice(0, 7);
+  toast('已合併記帳 ✓ ' + _ldMoney(t.amount)); renderLedger();
+}
+// 通知待確認卡片：拍收據補名稱、分類（金額照通知的實際扣款）
+async function _aiLnScan(inp, id){
+  const f = inp.files && inp.files[0]; inp.value = '';
+  const it = _LN.items.find(x => x.id === id); if(!f || !it) return;
+  const e = _LN.edit[id] || (_LN.edit[id] = _lnDefaults(it));
+  try{
+    toast('⏳ 辨識中…', 8000);
+    const r = await _aiReceipt(f, e.type);
+    if(r.name) e.merchant = r.name;
+    if(r.cat) e.cat = r.cat;
+    let msg = '已填好名稱和分類，請確認後按記帳';
+    if(!(e.amount > 0) && r.currency === 'TWD'){ e.amount = r.amount; e.pick = it.p.nums.findIndex(x => x.v === r.amount); }
+    else if(r.currency === 'TWD' && Math.abs(r.amount - e.amount) >= 1) msg = `收據 ${_ldMoney(r.amount)} 和通知 ${_ldMoney(e.amount)} 不一樣，請確認金額`;
+    toast(msg, 3500);
+    _lnRenderReview();
+  }catch(err){ toast(err.message || String(err), 3500); }
 }
 
 // ── 設定：金鑰、整理舊名稱 ─────────────────────────────────
