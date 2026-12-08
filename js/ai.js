@@ -115,7 +115,7 @@ async function aiExplain(btn){
 規則：一律以「官方答案」為準，不可改判或說官方答案錯；有爭議只能寫「此題可能有爭議，請查官方釋疑」。條號只能用下面提供的條文或你非常確定的，不確定就不寫條號。不要重複題目。300 字以內。
 格式：
 ✅ 正解理由：…
-${sel && sel !== qu.answer ? '❌ 你選的 (' + sel.split('').join(')(') + ') 錯在哪：…\n' : ''}💡 記憶重點：…（一兩句）
+${sel && (S.quiz._ok || {})[qu.id] === false ? '❌ 你選的 (' + sel.split('').join(')(') + ') 錯在哪：…\n' : ''}💡 記憶重點：…（一兩句）
 
 題目：${_aiQText(qu)}
 ${opts}
@@ -133,7 +133,7 @@ ${await _aiLaws(qu)}` }]);
 async function aiGrade(btn, photo){
   const qu = S.quiz.q[S.quiz.idx], out = btn.closest('#qai').querySelector('.ai-qout');
   let ans = (document.getElementById('qes-input')?.value || '').trim(), pic = null;
-  if(photo){ const f = await aiPick(); if(!f) return; pic = (await aiImg(f, 2000)).b64; }
+  if(photo){ const f = await aiPick(); if(!f) return; pic = (await aiImg(f, 2000).catch(e => toast(e.message)))?.b64; if(!pic) return; }
   else if(ans.length < 10){ toast('先在上面的框打你的答案，或用「拍手寫答案」'); return; }
   const btns = btn.parentElement.querySelectorAll('button');
   try{
