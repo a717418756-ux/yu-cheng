@@ -5,7 +5,7 @@
 //   參考：Notosaurus（拍講義 → AI 擬卡 → 你修改後才加入）、Gullak（一句話記帳由 LLM 解析）
 // ════════════════════════════════════════════════════════════
 const _AI_KEY = 'gemini_api_key';
-const _AI_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
+const _AI_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];   // 前一個忙線（503）或找不到就換下一個
 async function aiHasKey(){ return !!String(await getSetting(_AI_KEY, '') || '').trim(); }
 
 // schema 有給：回傳 JSON；沒給：回傳文字
@@ -16,14 +16,16 @@ async function aiCall(parts, schema){
   const body = JSON.stringify({ contents:[{ parts }], generationConfig:Object.assign({ temperature:0 },
     schema ? { responseMimeType:'application/json', responseSchema:schema } : {}) });
   let err;
-  for(const m of _AI_MODELS){
+  for(const m of _AI_MODELS) for(let n = 0; n < 2; n++){
     let r, j;
+    if(n) await new Promise(ok => setTimeout(ok, 2000));
     try{
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
         { method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key }, body, signal:AbortSignal.timeout?.(60000) });
       j = await r.json().catch(() => ({}));
     }catch(e){ throw new Error(e.name === 'TimeoutError' ? 'AI 太久沒回應，請再試一次' : '連不上 AI 服務，請檢查網路'); }
-    if(r.status === 404){ err = new Error('找不到模型'); continue; }
+    if(r.status === 404){ err = new Error('找不到模型'); break; }
+    if(r.status === 503 || r.status === 500){ err = new Error('Google 的 AI 現在太忙（' + r.status + '），請過幾分鐘再試'); continue; }
     if(!r.ok) throw new Error(/API key|API_KEY|PERMISSION/i.test(j.error?.message || '') || r.status === 403 ? '金鑰無效或沒有權限' :
       r.status === 429 ? '今天的免費額度用完了，請稍後再試' : 'AI 服務錯誤 ' + r.status);
     const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
