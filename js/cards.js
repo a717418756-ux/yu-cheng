@@ -42,20 +42,33 @@ async function _vbDel(id){
   if(!await askConfirm('刪除單字', '從單字本刪除「' + v.word + '」？複習進度也會一起刪除。', '刪除')) return;
   await dd('englishVocab', id); await _vocab(); _vbRender(); _vbMarks();
 }
-// 新增：w／ex 從教材帶入時先查中文意思（MyMemory 免費翻譯；查不到就自己填）
+// 新增：w／ex 從教材帶入時先查中文意思；有 Gemini 金鑰就用 AI（詞性、意思、例句），沒有就用 MyMemory 免費翻譯；查不到就自己填
 async function vocabAdd(w, ex){
   w = String(w || '').trim();
-  const ov = _ldSheet('vb-add', '＋ 加入單字本', `<label class="ld-lbl">單字</label><input class="ld-in" id="vb-w" value="${esc(w)}" placeholder="例如 warrant">
-    <label class="ld-lbl">意思</label><input class="ld-in" id="vb-m" placeholder="${w ? '查詢中…' : '中文意思'}">
+  const ov = _ldSheet('vb-add', '＋ 加入單字本', `<label class="ld-lbl">單字</label><input class="ld-in" id="vb-w" value="${esc(w)}" placeholder="例如 warrant" onchange="_vbLook()">
+    <label class="ld-lbl">意思</label><input class="ld-in" id="vb-m" placeholder="中文意思">
     <label class="ld-lbl">例句</label><textarea class="ld-in" id="vb-e" rows="2">${esc(ex || '')}</textarea>
     <button class="btn bp bw" style="margin-top:12px" onclick="_vbSave()">加入</button>`);
   if(!w) return setTimeout(() => ov.querySelector('#vb-w')?.focus(), 50);
+  _vbLook();
+}
+async function _vbLook(){
+  const $ = id => document.getElementById(id), w = ($('vb-w')?.value || '').trim();
+  if(!w || $('vb-m').value.trim()) return;
+  $('vb-m').placeholder = '查詢中…';
   try{
-    const j = await (await fetch('https://api.mymemory.translated.net/get?langpair=en|zh-TW&q=' + encodeURIComponent(w))).json();
-    const t = j?.responseData?.translatedText, m = document.getElementById('vb-m');
-    if(m && !m.value && t && !/MYMEMORY|LIMIT/i.test(t)) m.value = t;
+    if(typeof aiHasKey === 'function' && await aiHasKey()){
+      const r = await aiVocab(w);
+      if($('vb-w')?.value.trim() !== w) return;
+      if(!$('vb-m').value && r.meaning) $('vb-m').value = r.meaning.trim();
+      if(!$('vb-e').value && r.example) $('vb-e').value = r.example.trim();
+    } else {
+      const j = await (await fetch('https://api.mymemory.translated.net/get?langpair=en|zh-TW&q=' + encodeURIComponent(w))).json();
+      const t = j?.responseData?.translatedText;
+      if($('vb-m') && !$('vb-m').value && t && !/MYMEMORY|LIMIT/i.test(t)) $('vb-m').value = t;
+    }
   }catch(e){}
-  const m = document.getElementById('vb-m'); if(m) m.placeholder = '中文意思';
+  if($('vb-m')) $('vb-m').placeholder = '中文意思';
 }
 async function _vbSave(){
   const g = id => (document.getElementById(id)?.value || '').trim();
@@ -152,5 +165,5 @@ async function _cdRate(r){
 }
 const _ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
 
-Object.assign(window, { openVocab, vocabAdd, vocabMarkReader, cardsDue, cardsReview, _vbFilter, _vbSay, _vbDel, _vbSave, _vbSaySt, _cdFlip, _cdRate });
+Object.assign(window, { openVocab, vocabAdd, _vbLook, vocabMarkReader, cardsDue, cardsReview, _vbFilter, _vbSay, _vbDel, _vbSave, _vbSaySt, _cdFlip, _cdRate });
 })();

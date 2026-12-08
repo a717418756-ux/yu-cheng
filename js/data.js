@@ -3772,11 +3772,8 @@ function _pickLawNames(part, names = _lawNameCache || []){
   return [];
 }
 
-async function showLawPop(ref){  try{
-  if(!ref)return;
-  _lawPopBack = null;   // 開新的彈窗內容：✕ 直接關閉（從清單點進來的由 _lawPopFromList 另外記）
-  _setLawPopCur(null);
-  const laws=await da('laws');
+// 法條參照 → 資料庫裡的條文（showLawPop、AI 解說共用）
+function _lawMatch(ref, laws){
   // 「§」是常見的條號簡寫（§2＝第2條、§2-1＝第2條之1），但 art2n() 與下面的
   // 「第X條」定位正則都只認得標準寫法，遇到§會完全解析不出條號，導致 artNum
   // 變成 null、namePart 也切不出法規名稱（整串被當成名稱），結果直接跳整部
@@ -3805,6 +3802,20 @@ async function showLawPop(ref){  try{
     if(cs.length >= 2) picks = allNames.filter(n => cs.every(c => n.includes(c))).slice(0, 1);
   }
 
+  // 與 renderDB／openLawGroup 一致：articleNumber 尚未建立時改用 art2n(l.article) 即時換算
+  // 依對應順序排（同名優先），取第一筆
+  const matched=laws.filter(l=>(!namePart||picks.includes((l.lawName||'').trim()))
+      && (artNum===null||(l.articleNumber||art2n(l.article||''))===artNum))
+    .sort((a,b)=>picks.indexOf((a.lawName||'').trim())-picks.indexOf((b.lawName||'').trim()));
+  return { artNum, namePart, picks, matched };
+}
+async function showLawPop(ref){  try{
+  if(!ref)return;
+  _lawPopBack = null;   // 開新的彈窗內容：✕ 直接關閉（從清單點進來的由 _lawPopFromList 另外記）
+  _setLawPopCur(null);
+  const laws=await da('laws');
+  const { artNum, namePart, picks, matched } = _lawMatch(ref, laws);
+
   // 只有法規名稱、沒有條號 → 一樣用彈窗呈現（列出該法規的條文清單），
   // 不再整頁跳走。原本 openLawGroup() 會離開目前畫面（例如答題中），
   // 與「點條號跳彈窗」的體驗不一致且會中斷作答，改為就地開窗。
@@ -3812,11 +3823,6 @@ async function showLawPop(ref){  try{
     _showLawListPop(picks[0]||namePart, laws, !picks.length);
     return;
   }
-  // 與 renderDB／openLawGroup 一致：articleNumber 尚未建立時改用 art2n(l.article) 即時換算
-  // 依對應順序排（同名優先），取第一筆
-  const matched=laws.filter(l=>(!namePart||picks.includes((l.lawName||'').trim()))
-      && (artNum===null||(l.articleNumber||art2n(l.article||''))===artNum))
-    .sort((a,b)=>picks.indexOf((a.lawName||'').trim())-picks.indexOf((b.lawName||'').trim()));
   const el=document.getElementById('lawpop-ov');if(!el)return;
   if(!matched.length){
     document.getElementById('lawpop-title').textContent=ref;
@@ -4276,6 +4282,7 @@ const DataMod = {
   openExamGroup,
   openQGroup,
   showMarkupHelp,
+  _lawMatch,   // ai.js 用
 };
 window.DataMod = DataMod;
 Object.assign(window, DataMod);

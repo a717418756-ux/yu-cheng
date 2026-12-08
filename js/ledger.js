@@ -206,7 +206,7 @@ function _ldRow(cfg, t, paid){
 // 不常用的收進「更多」
 function ledgerMore(){
   const it = [['ledgerAccounts', '💳', '帳戶與餘額', '各帳戶現在有多少、新增帳戶'], ['ledgerBudget', '🎯', '預算', '每月總預算、分類預算'],
-    ['ledgerRecur', '🔁', '固定收支', '房租、薪水、訂閱每月自動記'], ['ledgerCats', '🗂️', '分類', '改名稱、圖示、新增分類'], ['ledgerAI', '📷', 'AI 收據辨識', '拍收據自動填、整理已記的名稱']]
+    ['ledgerRecur', '🔁', '固定收支', '房租、薪水、訂閱每月自動記'], ['ledgerCats', '🗂️', '分類', '改名稱、圖示、新增分類'], ['ledgerAI', '🤖', 'AI 輔助', '金鑰、保留收據照片、整理已記的名稱']]
     .concat(typeof _lnPlug === 'function' && _lnPlug() ? [['ledgerNotif', '🔔', '通知記帳', '讀銀行、支付 App 的通知']] : [], [['ledgerExport', '⬇', '匯出 CSV', '全部帳目，Excel 可以直接開']]);
   _ldSheet('ld-more', '記帳設定與工具', it.map(([f, ic, n, d]) => `<div class="ld-row" onclick="document.getElementById('ld-more').remove();${f}()">
     <span class="ld-ic">${ic}</span><span class="ld-tx"><b>${n}</b><small>${d}</small></span><span class="ld-go">›</span></div>`).join(''));
@@ -243,7 +243,7 @@ async function _ldEditor(t, preset){
   if(isNew){ try{ const c = JSON.parse(localStorage.getItem('yc_ld_cur') || 'null'); if(c && Date.now() - c.at < 432e5 && _ldCurs().includes(c.c)) cur0 = c.c; }catch(e){} }
   const ov = _ldSheet('ld-ed', isNew ? '記一筆' : '編輯', `
     ${!isNew && t.sp ? '<div id="ld-spnote"></div>' : ''}
-    ${isNew && typeof _aiLdBtn === 'function' ? _aiLdBtn() : ''}
+    ${isNew ? '<div id="ai-ld"></div><div id="ld-fav" class="ld-fav"></div>' : ''}
     <div class="ld-seg" id="ld-type">${[['out','支出'],['in','收入'],['tr','轉帳']].map(([v,n]) => `<button class="${def.type===v?'on':''}" data-v="${v}" onclick="_ldType('${v}')">${n}</button>`).join('')}</div>
     <div class="ld-amtbox"><span id="ld-sign">${def.type==='in'?'+':def.type==='out'?'−':'⇄'}</span>
       <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.fx ? def.fx.a : def.amount}" autocomplete="off" oninput="_ldAmtHint()">
@@ -260,7 +260,8 @@ async function _ldEditor(t, preset){
     </div>
     <div id="ld-evbox"></div>
     <label class="ld-lbl">備註</label>
-    <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80">
+    <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80" list="ld-names" onchange="_ldNoteCat()"><datalist id="ld-names"></datalist>
+    <div id="ld-ph" class="ld-ph"></div>
     ${isNew ? '<div id="ld-spbtn"></div>' : ''}
     <div class="plan-ed-actions">
       ${!isNew ? `<button class="plan-ed-del" onclick="_ldDelete('${t.date}','${t.id}')">刪除</button>` : `<button class="plan-ed-del ld-again" onclick="_ldSave(true)">存了再記</button>`}
@@ -268,11 +269,61 @@ async function _ldEditor(t, preset){
     </div>`);
   ov._t = t; ov._type = def.type; ov._cat = def.cat; ov._ev = ev0; ov._evTouched = !!(preset && preset.ev);
   _ldRenderCats(); _ldCur(def.fx && def.fx.r);
+  _ldFav(isNew);
+  if(isNew && typeof _aiLdInit === 'function') _aiLdInit();               // 🤖 拍收據、一句話記帳（ledgerai.js）
+  ov._ph = ov._ph0 = isNew ? '' : await getSetting('ld_ph_' + t.id, ''); _ldPhR();
   if(typeof _evEdBox === 'function') _evEdBox();
   if(isNew && typeof _spLdBtn === 'function') _spLdBtn();                 // ✈️ 這筆要跟朋友分
   if(!isNew && t.sp && typeof _spLdNote === 'function') _spLdNote(t.sp).then(h => { const b = document.getElementById('ld-spnote'); if(b) b.innerHTML = h; });
   if(isNew) setTimeout(() => document.getElementById('ld-amt')?.focus(), 80);
 }
+// ── 常用（參考 Cashew 的名稱記憶）：近 120 天記過 2 次以上的「名稱＋分類」，點一下帶入；金額固定的也帶入 ──
+//   名稱欄可以從記過的名稱挑（datalist），挑了就照上次的分類（你自己點過分類就不動）
+async function _ldFav(isNew){
+  const cut = ymd(new Date(Date.now() - 120 * 864e5)), g = {}, names = {};
+  for(const t of await _ldAllTx()){
+    if(t.type === 'tr' || t.sp || !t.note) continue;
+    (names[t.note] ||= {})[t.type + '|' + t.cat] = ((names[t.note] || {})[t.type + '|' + t.cat] || 0) + 1;
+    if(t.date < cut) continue;
+    const k = t.type + '|' + t.cat + '|' + t.note, o = g[k] ||= { type:t.type, cat:t.cat, note:t.note, n:0, amt:{}, acc:{} };
+    o.n++; if(!t.fx) o.amt[t.amount] = (o.amt[t.amount] || 0) + 1; o.acc[t.acc] = (o.acc[t.acc] || 0) + 1;
+  }
+  const ov = document.getElementById('ld-ed'); if(!ov) return;
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0] || [];
+  ov._names = Object.fromEntries(Object.entries(names).map(([n, c]) => [n, top(c)[0]]));
+  const dl = document.getElementById('ld-names');
+  if(dl) dl.innerHTML = Object.keys(names).slice(0, 300).map(n => `<option value="${esc(n)}">`).join('');
+  const box = document.getElementById('ld-fav'); if(!box || !isNew) return;
+  const cfg = await _ldCfg();
+  ov._fav = Object.values(g).filter(o => o.n >= 2).sort((a, b) => b.n - a.n).slice(0, 8).map(o => {
+    const [a, an] = top(o.amt);
+    return { type:o.type, cat:o.cat, note:o.note, acc:top(o.acc)[0], amount:an >= Math.max(2, o.n / 2) ? +a : null };
+  });
+  box.innerHTML = ov._fav.map((f, i) => `<button type="button" onclick="_ldFavUse(${i})">${_ldCat(cfg, f.type, f.cat).icon} ${esc(f.note)}${f.amount != null ? ' <small>' + _ldMoney(f.amount) + '</small>' : ''}</button>`).join('');
+}
+function _ldFavUse(i){
+  const ov = document.getElementById('ld-ed'), f = ov && ov._fav[i]; if(!f) return;
+  if(ov._type !== f.type) _ldType(f.type);
+  ov._cat = f.cat; ov._catPicked = true; _ldRenderCats();
+  document.getElementById('ld-note').value = f.note;
+  const a = document.getElementById('ld-acc'); if(a && [...a.options].some(o => o.value === f.acc)) a.value = f.acc;
+  const m = document.getElementById('ld-amt');
+  if(f.amount != null){ const c = document.getElementById('ld-cur'); if(c.value !== 'TWD'){ c.value = 'TWD'; _ldCur(); } m.value = String(f.amount); _ldAmtHint(); }
+  else m.focus();
+}
+function _ldNoteCat(){
+  const ov = document.getElementById('ld-ed'); if(!ov || ov._catPicked || ov._type === 'tr') return;
+  const k = (ov._names || {})[document.getElementById('ld-note').value.trim()]; if(!k) return;
+  const [type, cat] = k.split('|');
+  if(type === ov._type){ ov._cat = cat; _ldRenderCats(); }
+}
+// 收據照片（拍收據且開了「保留收據照片」）：只存這支手機，settings 'ld_ph_帳目id'，不進雲端備份
+function _ldPhR(){
+  const ov = document.getElementById('ld-ed'), el = document.getElementById('ld-ph'); if(!ov || !el) return;
+  el.innerHTML = ov._ph ? `<img src="${ov._ph}" alt="收據" onclick="_ldPhView()"><button class="spl-link-btn" onclick="_ldPhDel()">移除照片</button>` : '';
+}
+function _ldPhView(){ const ov = document.getElementById('ld-ed'); if(ov && ov._ph) _ldSheet('ld-phv', '收據', `<img src="${ov._ph}" alt="收據" style="width:100%;border-radius:8px">`, true); }
+function _ldPhDel(){ const ov = document.getElementById('ld-ed'); if(ov){ ov._ph = ''; _ldPhR(); } }
 // 數字鍵盤沒有 + × ÷：在游標位置插入運算符號；「=」直接算出結果
 function _ldOp(o){
   const i = document.getElementById('ld-amt'); if(!i) return;
@@ -312,7 +363,7 @@ async function _ldRenderCats(){
   if(!cats.some(c => c.id === ov._cat)) ov._cat = (cats[0] || {}).id;
   box.innerHTML = `<div class="ld-cats">${cats.map(c => `<button class="${c.id===ov._cat?'on':''}" onclick="_ldPickCat('${c.id}')"><span>${c.icon}</span>${esc(c.name)}</button>`).join('')}</div>`;
 }
-function _ldPickCat(id){ const ov = document.getElementById('ld-ed'); ov._cat = id; _ldRenderCats(); }
+function _ldPickCat(id){ const ov = document.getElementById('ld-ed'); ov._cat = id; ov._catPicked = true; _ldRenderCats(); }
 function _ldType(v){
   const ov = document.getElementById('ld-ed'); ov._type = v;
   document.querySelectorAll('#ld-type button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -350,11 +401,13 @@ async function _ldSave(again){
   const i = L.findIndex(x => x.id === t.id);
   if(i >= 0) L[i] = t; else L.push(t);
   await _ldSaveMonth(date.slice(0,7), L);
+  if(ov._ph !== ov._ph0) await (ov._ph ? setSetting('ld_ph_' + t.id, ov._ph) : dd('settings', 'ld_ph_' + t.id).catch(() => {}));
   try{ localStorage.setItem('yc_ld_lastacc', acc); localStorage.setItem('yc_ld_cur', JSON.stringify({ c:cur, at:Date.now() })); }catch(e){}
   _LD.month = date.slice(0,7);
   await _ldBudgetWarn(t);
   if(again){
     document.getElementById('ld-amt').value = ''; document.getElementById('ld-note').value = ''; _ldAmtHint();
+    ov._ph = ov._ph0 = ''; ov._catPicked = false; _ldPhR(); const mb = document.getElementById('ai-match'); if(mb) mb.innerHTML = '';
     toast('已記下 ✓ ' + _ldMoney(amount) + (fx ? `（${_ldFxTxt(fx)}）` : ''));
     document.getElementById('ld-amt').focus();
   } else ov.remove();
@@ -379,6 +432,7 @@ async function _ldDelete(date, id){
   if(!await askConfirm('刪除這筆記帳？', '刪掉後無法復原（雲端備份裡的舊版本還在）。', '刪除', '取消', 'danger')) return;
   const L = await _ldMonth(date.slice(0,7));
   await _ldSaveMonth(date.slice(0,7), L.filter(x => x.id !== id));
+  dd('settings', 'ld_ph_' + id).catch(() => {});
   document.getElementById('ld-ed')?.remove();
   renderLedger();
 }
@@ -413,7 +467,9 @@ async function ledgerStats(type){
       : '<div class="plan-wk-none">這個月沒有' + (type==='out'?'支出':'收入') + '</div>'}
     <div class="gc-h">近 6 個月</div>
     <div class="ld-bars"><canvas id="ld-bar"></canvas></div>
-    <div class="gc-dim">平均每月支出 ${_ldMoney(Math.round(mOut.reduce((s,v)=>s+v,0) / 6))}，收入 ${_ldMoney(Math.round(mIn.reduce((s,v)=>s+v,0) / 6))}</div>`, true);
+    <div class="gc-dim">平均每月支出 ${_ldMoney(Math.round(mOut.reduce((s,v)=>s+v,0) / 6))}，收入 ${_ldMoney(Math.round(mIn.reduce((s,v)=>s+v,0) / 6))}</div>
+    <div id="ai-sum"></div>`, true);
+  if(typeof _aiSumBtn === 'function') _aiSumBtn();
   _ldCharts.forEach(c => { try{ c.destroy(); }catch(e){} }); _ldCharts = [];
   if(typeof Chart === 'undefined') return;
   const tc = getComputedStyle(document.body).getPropertyValue('--t2') || '#999';

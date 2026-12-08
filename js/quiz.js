@@ -372,6 +372,8 @@ function renderQCard(){
   noteEl.style.display = 'none'; noteEl.textContent = ''; noteEl.style.borderLeft = '';
   const srcEl = document.getElementById('qsrc');
   if(srcEl){ srcEl.style.display = 'none'; srcEl.innerHTML = ''; }
+  const aiEl = document.getElementById('qai');
+  if(aiEl){ aiEl.style.display = 'none'; aiEl.innerHTML = ''; }
 
   // 收藏
   const star = document.getElementById('qstar');
@@ -520,6 +522,7 @@ async function ansQ(sel){  try{
   const correct  = !noAnswerKey && (normSel === normAns || altHit || freeHit);
   const hesitant = responseTime > 40000;
   if(noAnswerKey) toast('本題尚未設定正確答案，不計入複習進度');
+  (S.quiz._sel ||= {})[qu.id] = selO; (S.quiz._ok ||= {})[qu.id] = correct;   // AI 解說用（ai.js）
 
   // 更新遺忘曲線
   //   缺正確答案的題目完全跳過：不動 reviewLevel/nextReview、不累計錯誤數、
@@ -722,6 +725,7 @@ function _afterAnswer(qu){
   showQLawLinks(qu);
   if(window.showAmendNote) showAmendNote(qu);   // 修法提醒（coach.js）
   _showQResearch(qu);
+  if(typeof aiQBtns === 'function') aiQBtns(qu);   // 🤖 AI 解說／批改（有金鑰才出現）
 }
 
 // v4.89 出處後面加「第幾次做、以前答對幾次」（不含這次）
@@ -1658,7 +1662,8 @@ const Quiz = { startQ, startQWithPool, startQPick, resumeQuiz,
                startMockExam, beginMockExam, mockKind, mockFill, mockReview, WRONG_WHY,
                openQNote, closeQNote, saveQNote, endQuizNow,
                submitAnswer, nextQ, exitQ, revealES, toggleQStar, editQInQuiz, _quizRefreshQ, _esPaperHtml, ttsEssay,
-               openSpeed, spdToggle, spdClear, closeSpeed, startSpeed, setOptShuffle };
+               openSpeed, spdToggle, spdClear, closeSpeed, startSpeed, setOptShuffle,
+               _mapNote, _altKeys };   // ai.js 用
 window.Quiz = Quiz;
 Object.assign(window, Quiz);
 

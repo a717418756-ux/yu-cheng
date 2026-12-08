@@ -743,6 +743,13 @@
     <div id="azure-usage" style="margin-top:7px;font-size:11.5px;color:var(--t2);line-height:1.6"></div>
   </div>
 
+  <!-- AI 輔助（v4.99） -->
+  <div class="sec">AI 輔助（選填）</div>
+  <div class="scard" style="padding:12px 14px">
+    <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.7">填 Google Gemini 免費金鑰後，可用拍收據記帳、答題 AI 解說、申論批改、拍筆記出題、單字補意思、一句話排行程。</div>
+    <button class="btn bg bw" onclick="aiSettings()">🤖 設定 Gemini 金鑰</button>
+  </div>
+
   <!-- YouTube 搜尋金鑰（v4.53） -->
   <div class="sec" id="yt-key-sec">YouTube 搜尋（選填）</div>
   <div class="scard" id="yt-key-card" style="padding:12px 14px">
@@ -844,6 +851,7 @@
     <div class="qwhy" id="qwhy" style="display:none"></div>
     <div id="qnote" style="display:none;margin-top:11px;padding:10px;background:var(--bg2);border-radius:8px;font-size:13px;color:var(--t2);line-height:1.7;white-space:pre-line"></div>
     <div id="qsrc" class="qsrc" style="display:none"></div>
+    <div id="qai" class="qai" style="display:none"></div>
     <div id="qes" style="display:none"><textarea id="qes-input" rows="4" placeholder="輸入你的答案重點（可選）..." style="width:100%;margin-top:8px;padding:10px;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;color:var(--t1);font-size:14px;resize:vertical;box-sizing:border-box"></textarea><button id="qrevbtn" class="btn bg bw" style="margin-top:10px;padding:14px;font-size:14px;width:100%" onclick="revealES()">顯示參考答案 / 解析</button></div>
     <div class="qamend" id="qamend" style="display:none"></div>
     <div id="qlaw" style="display:none;margin-top:13px"><div class="sec" style="padding:0 0 5px;font-size:11px">相關法條</div><div id="qlaw-list"></div></div>
@@ -962,6 +970,7 @@
     <div class="shdl"></div>
     <div class="sht"><span id="add-title">新增題目</span><button class="markup-help-btn" onclick="showMarkupHelp()" title="標記語法說明" aria-label="標記語法說明"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="8.01"/><path d="M11 12h1v4h1"/></svg></button><button class="shx" onclick="closeAdd()" aria-label="關閉">✕</button></div>
     <div style="padding:0 0 16px">
+      <button class="btn bg bw ai-nqbtn" onclick="aiNotesQ()">📷 拍筆記或講義，AI 出題（勾選後才加入）</button>
       <div class="fg"><label class="fl">題型</label>
         <div style="display:flex;gap:7px">
           <button id="tmc" class="btn bp" style="flex:1;padding:10px" onclick="setQT('mc')">選擇題</button>
@@ -1283,6 +1292,7 @@
 <script src="js/ledgersplit.js"></script><!-- v4.82 分帳 -->
 <script src="js/ledgershare.js"></script><!-- v4.84 分帳 一起記 -->
 <script src="js/ledgerevent.js"></script><!-- v4.83 活動 -->
+<script src="js/ai.js"></script><!-- v4.99 AI 共用 -->
 <script src="js/ledgerai.js"></script><!-- v4.97 AI 收據辨識 -->
 <script src="js/plansearch.js"></script><!-- v4.80 計畫・行程・記帳搜尋 -->
 <script src="js/stats.js"></script>

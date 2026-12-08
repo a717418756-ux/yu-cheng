@@ -456,6 +456,7 @@ async function _openPlanEditor(dateKey, eventId, defaultStart){
       <div class="sht"><span>${isNew?'新增事件':'編輯事件'}<small class="plan-ed-day">${dateKey.slice(5).replace('-','/')}（${_PLAN_WD[_planDate(dateKey).getDay()]}）</small></span>
         <button class="shx" onclick="document.getElementById('plan-editor-ov').remove()">✕</button></div>
       <div style="padding:4px 18px 20px">
+        ${isNew ? '<div id="ai-plbox"></div>' : ''}
         <label class="plan-ed-label">事件名稱</label>
         <input class="plan-ed-input" id="plan-ed-title" value="${_planEsc(ev.title)}" placeholder="例如：複習行政法" maxlength="60">
         <label class="plan-ed-allday"><input type="checkbox" id="plan-ed-ad" ${kind==='allday'?'checked':''} onchange="_planEdSync()"><span>全天／跨好幾天</span></label>
@@ -501,6 +502,9 @@ async function _openPlanEditor(dateKey, eventId, defaultStart){
   ov._editColor = ev.color;
   _planEdSync();
   if(isNew) setTimeout(()=>document.getElementById('plan-ed-title')?.focus(), 80);
+  // 🤖 一句話排行程（ai.js，有金鑰才出現）
+  if(isNew && typeof aiHasKey === 'function' && await aiHasKey()){ const b = document.getElementById('ai-plbox');
+    if(b) b.innerHTML = `<div class="ai-bar"><input id="ai-pl" placeholder="一句話排行程，例：下週三下午兩點體檢" enterkeyhint="go" onkeydown="event.key==='Enter'&&aiPlanLine(this.nextElementSibling)"><button onclick="aiPlanLine(this)" aria-label="AI 填入">✨</button></div>`; }
 }
 function _planEdSync(){
   const ad = document.getElementById('plan-ed-ad')?.checked;

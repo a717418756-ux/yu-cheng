@@ -33,7 +33,7 @@ async function _backupSettings(){
   const keep = [];
   for(const st of await da('settings')){
     if(/^dtask_done_\d{4}-\d{2}-\d{2}$/.test(st.key) && st.key < cutKey){ await dd('settings', st.key); continue; }
-    if(st.key.startsWith('sp_ph_')) continue;   // v4.89 分帳收據照片只存本機
+    if(/^(sp|ld)_ph_/.test(st.key)) continue;   // v4.89 分帳、v4.99 記帳的收據照片只存本機
     keep.push(st);
   }
   return keep;
