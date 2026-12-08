@@ -17,13 +17,18 @@ async function _aiCall(parts, schema){
   const body = JSON.stringify({ contents:[{ parts }], generationConfig:{ temperature:0, responseMimeType:'application/json', responseSchema:schema } });
   let err;
   for(const m of _AI_MODELS){
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
-      { method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key }, body });
+    let r, j;
+    try{
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+        { method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key }, body, signal:AbortSignal.timeout?.(45000) });
+      j = await r.json().catch(() => ({}));
+    }catch(e){ throw new Error(e.name === 'TimeoutError' ? 'AI 太久沒回應，請再試一次' : '連不上 AI 服務，請檢查網路'); }
     if(r.status === 404){ err = new Error('找不到模型'); continue; }
-    if(!r.ok) throw new Error(r.status === 400 || r.status === 403 ? '金鑰無效或沒有權限' : r.status === 429 ? '今天的免費額度用完了，請稍後再試' : 'AI 服務錯誤 ' + r.status);
-    const j = await r.json(), t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
-    if(!t) throw new Error('AI 沒有回答，請再拍一次');
-    return JSON.parse(t);
+    if(!r.ok) throw new Error(/API key|API_KEY|PERMISSION/i.test(j.error?.message || '') || r.status === 403 ? '金鑰無效或沒有權限' :
+      r.status === 429 ? '今天的免費額度用完了，請稍後再試' : 'AI 服務錯誤 ' + r.status);
+    const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
+    if(!t) throw new Error('AI 沒有回答，請再試一次');
+    try{ return JSON.parse(t); }catch(e){ throw new Error('AI 回答的格式不對，請再試一次'); }
   }
   throw err;
 }
@@ -74,7 +79,8 @@ async function _aiReceipt(f, type){
 async function _aiScan(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
   const ov = document.getElementById('ld-ed'); if(!f || !ov) return;
-  const lbl = ov.querySelector('.ai-ldbtn')?.firstChild;
+  const lbl = ov.querySelector('.ai-ldbtn')?.firstChild, mb = document.getElementById('ai-match');
+  if(mb) mb.innerHTML = '';
   try{
     if(lbl) lbl.textContent = '⏳ 辨識中…';
     const r = await _aiReceipt(f, 'out');
@@ -140,7 +146,7 @@ async function ledgerAI(){
     <label class="ld-lbl">Gemini 金鑰</label>
     <input id="ai-key" type="password" class="plan-ed-input" placeholder="${has ? '已設定（要換才填）' : '貼上金鑰'}" autocomplete="off">
     <div class="gc-dim">到 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 用 Google 帳號免費申請。
-      收據照片只拿來辨識，不會存起來；金鑰只存在這台裝置和你的雲端備份。</div>
+      收據照片只拿來辨識，不會存起來；為了讓寫法一致，會一併送出已記過的店名（不送金額）。金鑰只存在這台裝置和你的雲端備份。</div>
     <div class="plan-ed-actions">${has ? '<button class="plan-ed-del" onclick="_aiKeySave(true)">清除金鑰</button>' : ''}<button class="plan-ed-save" onclick="_aiKeySave()">儲存</button></div>
     <div class="ld-row" style="margin-top:14px" onclick="_aiTidy()"><span class="ld-ic">🧹</span>
       <span class="ld-tx"><b>整理已記的名稱</b><small>同一家店寫法不同的，統一成一種（勾選的才改）</small></span><span class="ld-go">›</span></div>`);

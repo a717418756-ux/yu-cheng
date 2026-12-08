@@ -203,6 +203,8 @@ async function _lnMarkDup(items){
     const mk = it.date.slice(0, 7);
     if(!months[mk]) months[mk] = await _ldMonth(mk);
     if(months[mk].some(t => t.date === it.date && t.type === it.p.type && Math.abs(t.amount - it.p.amount) < 0.005)){ it.dup = '這天已經有一筆同金額的帳'; continue; }
+    // 外幣先記了（匯率換算和實際扣款會差一點）
+    if(months[mk].some(t => t.fx && t.date === it.date && t.type === it.p.type && Math.abs(t.amount - it.p.amount) <= it.p.amount * 0.03)){ it.dup = '這天已經有一筆金額相近的外幣帳'; continue; }
     // 同一則通知內容更新過（例如「處理中」→「完成」），金額一樣：算同一筆
     if(it.k && items.some(o => o !== it && o.pkg === it.pkg && o.k === it.k && o.time <= it.time && o.p.amount === it.p.amount && items.indexOf(o) < items.indexOf(it))){ it.dup = '同一則通知更新過，可能是同一筆'; continue; }
     const prev = items.find(o => o !== it && o.time <= it.time && o.time >= it.time - 15 * 60000 && o.p.amount === it.p.amount && o.pkg !== it.pkg && !o.dup);
