@@ -109,7 +109,7 @@ function setReviewRet(v){
   toast('目標記住 ' + Math.round((+v || 0.9) * 100) + '%（之後作答開始生效）');
   _renderReviewAlgo();
 }
-const _CONN_KEYS = [GAS_URL_KEY, GAS_PWD_KEY, 'tts_azure_key', 'yt_api_key'];
+const _CONN_KEYS = [GAS_URL_KEY, GAS_PWD_KEY, 'tts_azure_key', 'yt_api_key', 'gemini_api_key'];
 // 舊版把「上次備份／還原時間」存在設定裡，會跟著備份跑到別台裝置，造成誤判 → 還原時略過
 const _DEVICE_LOCAL_KEYS = ['lastBackupTime', 'lastRestoreTime'];
 async function _restoreSettings(rows){

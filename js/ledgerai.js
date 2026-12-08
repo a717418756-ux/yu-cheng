@@ -1,0 +1,139 @@
+// ════════════════════════════════════════════════════════════
+// 【記帳】AI 收據辨識（v4.97）：拍收據 → Gemini 讀出店名、金額、幣別、日期、分類，填進「記一筆」表單，按儲存才記
+//   照片只在記憶體裡縮小後送去辨識，不存檔。金鑰存 settings 的 gemini_api_key（跟 Azure 金鑰一樣，還原時不蓋掉本機的）
+//   名稱規則：只寫店家／品牌的通用名稱，台灣有慣用中文名就用中文名；已經記過的同一家店沿用舊寫法
+//   整理舊名稱：把寫法不同的同一家店列出「舊名 → 新名」，勾選的才改，只改備註
+// ════════════════════════════════════════════════════════════
+const _AI_KEY = 'gemini_api_key';
+const _AI_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
+const _AI_RULE = '名稱規則：只寫店家或品牌的通用名稱，不含分店、地址、統編；台灣有慣用中文名就用中文名（例：スターバックス→星巴克、세븐일레븐→7-ELEVEN），' +
+  '沒有就用原文常見寫法；連鎖品牌固定同一種寫法（7-11、小七、統一超商 都寫 7-ELEVEN）。';
+
+async function _aiCall(parts, schema){
+  const key = String(await getSetting(_AI_KEY, '') || '').trim();
+  if(!key){ _aiKeySheet(); throw new Error('請先填 Gemini 金鑰'); }
+  if(!navigator.onLine) throw new Error('沒有網路，請手動記');
+  const body = JSON.stringify({ contents:[{ parts }], generationConfig:{ temperature:0, responseMimeType:'application/json', responseSchema:schema } });
+  let err;
+  for(const m of _AI_MODELS){
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+      { method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key }, body });
+    if(r.status === 404){ err = new Error('找不到模型'); continue; }
+    if(!r.ok) throw new Error(r.status === 400 || r.status === 403 ? '金鑰無效或沒有權限' : r.status === 429 ? '今天的免費額度用完了，請稍後再試' : 'AI 服務錯誤 ' + r.status);
+    const j = await r.json(), t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
+    if(!t) throw new Error('AI 沒有回答，請再拍一次');
+    return JSON.parse(t);
+  }
+  throw err;
+}
+// 已記過的名稱（最常用的在前），給 AI 沿用同一種寫法
+async function _aiNames(){
+  const c = {};
+  for(const t of await _ldAllTx()) if(t.type !== 'tr' && !t.sp && t.note) c[t.note] = (c[t.note] || 0) + 1;
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
+// 縮成長邊 1600px 的 JPEG（夠讀字，傳得快）
+function _aiShrink(file){
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); no(new Error('讀不到這張照片')); };
+    img.src = u;
+  });
+}
+
+// ── 記一筆：📷 拍收據 ─────────────────────────────────────
+function _aiLdBtn(){
+  return `<label class="spl-ldbtn ai-ldbtn">📷 拍收據自動填<input type="file" accept="image/*" hidden onchange="_aiScan(this)"></label>`;
+}
+async function _aiScan(inp){
+  const f = inp.files && inp.files[0]; inp.value = '';
+  const ov = document.getElementById('ld-ed'); if(!f || !ov) return;
+  const btn = ov.querySelector('.ai-ldbtn'), lbl = btn && btn.firstChild;
+  try{
+    if(lbl) lbl.textContent = '⏳ 辨識中…';
+    const cfg = await _ldCfg(), cats = cfg.cats.out.filter(c => !c.hidden), curs = _ldCurs();
+    const names = (await _aiNames()).slice(0, 200).map(x => x[0]);
+    const prompt = '這是一張收據或發票的照片。讀出：店家名稱、實付總金額（含稅、扣除折扣後的最後金額，不是小計）、幣別、消費日期。\n' + _AI_RULE +
+      (names.length ? '\n以下是已經記過的名稱，同一家店請完全沿用這裡的寫法：' + names.join('、') : '') +
+      '\n分類從這些 id 選一個最合適的：' + cats.map(c => c.id + '=' + c.name).join('、') +
+      '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。';
+    const r = await _aiCall([{ text:prompt }, { inline_data:{ mime_type:'image/jpeg', data:await _aiShrink(f) } }], {
+      type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' } },
+      required:['name', 'amount', 'currency', 'date', 'cat'] });
+    if(!document.getElementById('ld-ed')) return;
+    if(!(r.amount > 0)){ toast('看不出是收據，請再拍清楚一點'); return; }
+    if(ov._type !== 'out') _ldType('out');
+    document.getElementById('ld-amt').value = String(Math.round(r.amount * 100) / 100);
+    const cs = document.getElementById('ld-cur'), cur = String(r.currency || '').toUpperCase();
+    if(curs.includes(cur)){ if(cs.value !== cur){ cs.value = cur; await _ldCur(); } }
+    else toast('幣別不在清單裡，請自己選幣別', 3500);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today()){ document.getElementById('ld-date').value = r.date; if(typeof _evEdDate === 'function') _evEdDate(); }
+    if(r.name) document.getElementById('ld-note').value = String(r.name).trim().slice(0, 80);
+    if(cats.some(c => c.id === r.cat)){ ov._cat = r.cat; _ldRenderCats(); }
+    _ldAmtHint();
+    toast('已填好，請確認後按儲存', 3000);
+  }catch(e){ toast(e.message || String(e), 3500); }
+  finally{ if(lbl) lbl.textContent = '📷 拍收據自動填'; }
+}
+
+// ── 設定：金鑰、整理舊名稱 ─────────────────────────────────
+async function ledgerAI(){
+  const has = !!String(await getSetting(_AI_KEY, '') || '').trim();
+  _ldSheet('ld-ai', 'AI 收據辨識', `
+    <label class="ld-lbl">Gemini 金鑰</label>
+    <input id="ai-key" type="password" class="plan-ed-input" placeholder="${has ? '已設定（要換才填）' : '貼上金鑰'}" autocomplete="off">
+    <div class="gc-dim">到 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 用 Google 帳號免費申請。
+      收據照片只拿來辨識，不會存起來；金鑰只存在這台裝置和你的雲端備份。</div>
+    <div class="plan-ed-actions">${has ? '<button class="plan-ed-del" onclick="_aiKeySave(true)">清除金鑰</button>' : ''}<button class="plan-ed-save" onclick="_aiKeySave()">儲存</button></div>
+    <div class="ld-row" style="margin-top:14px" onclick="_aiTidy()"><span class="ld-ic">🧹</span>
+      <span class="ld-tx"><b>整理已記的名稱</b><small>同一家店寫法不同的，統一成一種（勾選的才改）</small></span><span class="ld-go">›</span></div>`);
+}
+const _aiKeySheet = ledgerAI;
+async function _aiKeySave(clear){
+  const v = clear ? '' : document.getElementById('ai-key').value.trim();
+  if(!clear && !v){ toast('請貼上金鑰'); return; }
+  await setSetting(_AI_KEY, v);
+  toast(clear ? '金鑰已清除' : '金鑰已儲存 ✓');
+  document.getElementById('ld-ai')?.remove();
+}
+async function _aiTidy(){
+  const all = await _aiNames();
+  if(all.length < 2){ toast('記過的名稱還不夠多'); return; }
+  toast('AI 整理中…', 2500);
+  let r;
+  try{
+    r = await _aiCall([{ text:'以下是記帳的名稱清單（括號內是筆數）。找出指同一家店或品牌但寫法不同的，統一成一種寫法。\n' + _AI_RULE +
+      '\n優先沿用清單中筆數最多的寫法（除非它違反規則）。只列需要改的，不要改成和原本一樣；不是店名的（例如「午餐」「房租」）不要改；不確定就不要改。\n' +
+      all.slice(0, 400).map(([n, c]) => n + '（' + c + '）').join('\n') }],
+      { type:'ARRAY', items:{ type:'OBJECT', properties:{ from:{ type:'STRING' }, to:{ type:'STRING' } }, required:['from', 'to'] } });
+  }catch(e){ toast(e.message || String(e), 3500); return; }
+  const cnt = Object.fromEntries(all);
+  const L = (Array.isArray(r) ? r : []).filter(x => cnt[x.from] && x.to && x.to.trim() && x.to.trim() !== x.from);
+  if(!L.length){ toast('名稱都很一致，不用改 ✓'); return; }
+  _ldSheet('ld-tidy', '整理名稱', `<div class="gc-dim">勾選的才會改，只改名稱，金額日期不動。</div>
+    ${L.map((x, i) => `<label class="ld-row ai-tidy"><input type="checkbox" checked data-i="${i}">
+      <span class="ld-tx"><b>${esc(x.from)} → ${esc(x.to.trim())}</b><small>${cnt[x.from]} 筆</small></span></label>`).join('')}
+    <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_aiTidyApply()">套用</button></div>`);
+  document.getElementById('ld-tidy')._L = L;
+}
+async function _aiTidyApply(){
+  const ov = document.getElementById('ld-tidy'); if(!ov) return;
+  const map = {};
+  ov.querySelectorAll('input[data-i]:checked').forEach(b => { const x = ov._L[b.dataset.i]; map[x.from] = x.to.trim().slice(0, 80); });
+  if(!Object.keys(map).length){ toast('沒有勾選'); return; }
+  let n = 0;
+  for(const row of await da('settings')){
+    if(!/^ledger_\d{4}-\d{2}$/.test(row.key) || !Array.isArray(row.value)) continue;
+    let hit = 0;
+    const L = row.value.map(t => t.type !== 'tr' && !t.sp && map[t.note] ? (hit++, { ...t, note:map[t.note] }) : t);
+    if(hit){ await _ldSaveMonth(row.key.slice(7), L); n += hit; }
+  }
+  ov.remove(); document.getElementById('ld-ai')?.remove();
+  toast('已改 ' + n + ' 筆 ✓'); renderLedger();
+}

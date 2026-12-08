@@ -206,7 +206,7 @@ function _ldRow(cfg, t, paid){
 // 不常用的收進「更多」
 function ledgerMore(){
   const it = [['ledgerAccounts', '💳', '帳戶與餘額', '各帳戶現在有多少、新增帳戶'], ['ledgerBudget', '🎯', '預算', '每月總預算、分類預算'],
-    ['ledgerRecur', '🔁', '固定收支', '房租、薪水、訂閱每月自動記'], ['ledgerCats', '🗂️', '分類', '改名稱、圖示、新增分類']]
+    ['ledgerRecur', '🔁', '固定收支', '房租、薪水、訂閱每月自動記'], ['ledgerCats', '🗂️', '分類', '改名稱、圖示、新增分類'], ['ledgerAI', '📷', 'AI 收據辨識', '拍收據自動填、整理已記的名稱']]
     .concat(typeof _lnPlug === 'function' && _lnPlug() ? [['ledgerNotif', '🔔', '通知記帳', '讀銀行、支付 App 的通知']] : [], [['ledgerExport', '⬇', '匯出 CSV', '全部帳目，Excel 可以直接開']]);
   _ldSheet('ld-more', '記帳設定與工具', it.map(([f, ic, n, d]) => `<div class="ld-row" onclick="document.getElementById('ld-more').remove();${f}()">
     <span class="ld-ic">${ic}</span><span class="ld-tx"><b>${n}</b><small>${d}</small></span><span class="ld-go">›</span></div>`).join(''));
@@ -243,6 +243,7 @@ async function _ldEditor(t, preset){
   if(isNew){ try{ const c = JSON.parse(localStorage.getItem('yc_ld_cur') || 'null'); if(c && Date.now() - c.at < 432e5 && _ldCurs().includes(c.c)) cur0 = c.c; }catch(e){} }
   const ov = _ldSheet('ld-ed', isNew ? '記一筆' : '編輯', `
     ${!isNew && t.sp ? '<div id="ld-spnote"></div>' : ''}
+    ${isNew && typeof _aiLdBtn === 'function' ? _aiLdBtn() : ''}
     <div class="ld-seg" id="ld-type">${[['out','支出'],['in','收入'],['tr','轉帳']].map(([v,n]) => `<button class="${def.type===v?'on':''}" data-v="${v}" onclick="_ldType('${v}')">${n}</button>`).join('')}</div>
     <div class="ld-amtbox"><span id="ld-sign">${def.type==='in'?'+':def.type==='out'?'−':'⇄'}</span>
       <input id="ld-amt" inputmode="decimal" placeholder="0" value="${def.fx ? def.fx.a : def.amount}" autocomplete="off" oninput="_ldAmtHint()">
