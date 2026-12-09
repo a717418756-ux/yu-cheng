@@ -48,6 +48,7 @@ async function _aiReceipt(f, type){
   // 明細：「品名 ×數量　小計」一行一項
   r.memo = (Array.isArray(r.items) ? r.items : []).filter(x => x && String(x.name || '').trim()).slice(0, 60)
     .map(x => String(x.name).trim().slice(0, 60) + (x.qty > 1 ? ' ×' + +x.qty : '') + (+x.price ? '　' + _ldMoney(+x.price) : '')).join('\n').slice(0, 2000);
+  if(r.memo && r.currency && r.currency !== 'TWD') r.memo = '（金額為 ' + r.currency + '）\n' + r.memo;   // 外幣收據：明細照收據幣別
   delete r.items;
   if(await getSetting(_AI_PH, false)) r.ph = (await aiImg(f, 1000, 0.7)).url;
   return r;
@@ -127,7 +128,7 @@ async function _aiLineSave(){
       fx = { c:e.currency, a:e.amount, r:x.r }; amount = Math.round(e.amount * x.r);
     }
     const t = { id:'t' + Date.now() + i, date:e.date, type:e.type, amount, cat:e.cat || (cfg.cats[e.type].find(c => !c.hidden) || {}).id || '',
-      acc:e.acc || sh._acc || (cfg.accs.find(a => !a.hidden) || {}).id, acc2:'', note:e.name, at:Date.now() + i };
+      acc:e.acc || sh._acc || (cfg.accs.find(a => !a.hidden && a.id !== 'split') || {}).id, acc2:'', note:e.name, at:Date.now() + i };
     if(fx) t.fx = fx;
     if(typeof _evAuto === 'function'){ const ev = _evAuto(cfg, e.date); if(ev) t.ev = ev.id; }
     (by[e.date.slice(0, 7)] ||= []).push(t);

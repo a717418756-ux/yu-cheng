@@ -238,7 +238,7 @@ async function _ldEditor(t, preset){
   // 活動：編輯沿用原本的；新的一筆照日期自動挑進行中的活動（從活動總覽按的就用那個活動）
   const ev0 = !isNew ? (t.ev || '') : preset.ev || (typeof _evAuto === 'function' ? (_evAuto(cfg, def.date) || {}).id || '' : '');
   // 上次用的帳戶
-  if(isNew){ try{ const la = localStorage.getItem('yc_ld_lastacc'); if(la && cfg.accs.some(a => a.id === la && !a.hidden)) def.acc = la; }catch(e){} }
+  if(isNew){ try{ const la = localStorage.getItem('yc_ld_lastacc'); if(la && la !== 'split' && cfg.accs.some(a => a.id === la && !a.hidden)) def.acc = la; }catch(e){} }
   // 幣別：編輯沿用原本的；新的一筆 12 小時內用過外幣就沿用（出國連續記），不然台幣
   let cur0 = def.fx ? def.fx.c : 'TWD';
   if(isNew){ try{ const c = JSON.parse(localStorage.getItem('yc_ld_cur') || 'null'); if(c && Date.now() - c.at < 432e5 && _ldCurs().includes(c.c)) cur0 = c.c; }catch(e){} }
@@ -406,7 +406,8 @@ async function _ldSave(again){
   if(i >= 0) L[i] = t; else L.push(t);
   await _ldSaveMonth(date.slice(0,7), L);
   if(ov._ph !== ov._ph0) await (ov._ph ? setSetting('ld_ph_' + t.id, ov._ph) : dd('settings', 'ld_ph_' + t.id).catch(() => {}));
-  try{ localStorage.setItem('yc_ld_lastacc', acc); localStorage.setItem('yc_ld_cur', JSON.stringify({ c:cur, at:Date.now() })); }catch(e){}
+  try{ if(acc !== 'split') localStorage.setItem('yc_ld_lastacc', acc);   // 改分帳記的那筆（🤝 分帳往來）不算「上次用的帳戶」
+    localStorage.setItem('yc_ld_cur', JSON.stringify({ c:cur, at:Date.now() })); }catch(e){}
   _LD.month = date.slice(0,7);
   await _ldBudgetWarn(t);
   if(again){

@@ -165,7 +165,8 @@ async function evView(id){
   const cfg = await _ldCfg(), e = _evGet(cfg, id); if(!e) return;
   _EV.view = id;
   document.getElementById('ev-ls')?.remove();
-  const L = (await _ldAllTx()).filter(t => t.ev === id).sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
+  const A = await _ldAllTx(), P = {}; A.forEach(t => { if(t.sp && t.sp.endsWith(':p')) P[t.sp.slice(0, -2)] = t; });   // 分帳我先付的（轉帳不歸活動）
+  const L = A.filter(t => t.ev === id).sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
   const s = _evSum(L), B = +e.budget || 0, days = _evDays(e, L);
   const byCat = {}; L.filter(t => t.type === 'out').forEach(t => { byCat[t.cat] = (byCat[t.cat] || 0) + t.amount; });
   const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
@@ -193,7 +194,7 @@ async function evView(id){
       <span class="spl-bbar full"><i style="width:${v / rows[0][1] * 100}%"></i></span><b>${_ldMoney(v)} <small>${Math.round(v / s.out * 100)}%</small></b></div>`; }).join('')}` : ''}
     <div class="gc-h">帳目（${L.length} 筆）</div>
     ${Object.keys(byDay).sort().reverse().map(d => { const dt = _planDate(d), dd = byDay[d], o = _evSum(dd).net;
-      return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth() + 1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）</span><span>${o ? '<b class="out">' + _ldMoney(o) + '</b>' : ''}</span></div>${dd.map(t => _ldRow(cfg, { ...t, ev:'', _evN:e.name })).join('')}</div>`; }).join('')
+      return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth() + 1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）</span><span>${o ? '<b class="out">' + _ldMoney(o) + '</b>' : ''}</span></div>${dd.map(t => _ldRow(cfg, { ...t, ev:'', _evN:e.name }, t.type === 'out' && t.sp && P[t.sp])).join('')}</div>`; }).join('')
       || '<div class="plan-wk-none">還沒有帳。記帳時選這個活動，或按「📥 整理舊帳」把以前的帳歸進來</div>'}
     ${L.length ? `<div class="plan-ed-actions"><button class="plan-ed-del spl-sec" onclick="_evCsv('${id}')">⬇ 匯出這個活動</button></div>` : ''}`;
   const title = `<button class="spl-back" onclick="_EV.view=null;ledgerEvents()" aria-label="全部活動">‹</button>${e.icon} ${esc(e.name)}`;
