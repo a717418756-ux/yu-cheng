@@ -5,7 +5,7 @@
 //   ② 活動總覽：總花費、預算剩多少、每天平均、分類比例、全部帳目（跨月份）
 //   ③ 整理舊帳：日期範圍＋關鍵字挑出來，一次勾選歸進去
 //   ④ 記帳首頁：進行中的活動、這個月有哪些活動各花多少，點一下看總覽
-//   ⑤ 分帳群組記進記帳時可以一起歸到活動；🔍 搜尋打活動名稱也找得到
+//   ⑤ 分帳群組連到活動（v5.0：建立群組時選、同名一起改名、總覽列出分帳）；🔍 搜尋打活動名稱也找得到
 // 資料：ledger_cfg.events = [{ id, name, icon, from, to, budget, auto, done, at }]；帳目 tx.ev = 活動 id（一筆最多一個活動）
 // ════════════════════════════════════════════════════════════
 const _EV_ICONS = ['✈️','🏖️','🗾','🏕️','🎉','🎂','💍','🎓','🏠','🚗','🎄','🛍️','🎁','🏥','👶','📦'];
@@ -106,10 +106,16 @@ async function _evSave(id){
   if(!from && to){ toast('有結束日期就要填開始日期'); return; }
   const b = _ldEval($('ev-bud').value), auto = $('ev-auto').checked;
   if(auto && !from){ toast('要自動歸入，請填開始日期'); return; }
-  let e = id ? _evGet(cfg, id) : null, isNew = !e;
+  let e = id ? _evGet(cfg, id) : null, isNew = !e, old = e && e.name;
   if(!e){ e = { id:'v' + Date.now().toString(36), at:Date.now() }; _evList(cfg).push(e); }
   Object.assign(e, { name, icon:$('ev-ed')._icon || '🏷️', from, to, budget:b > 0 ? b : 0, auto, done:$('ev-done') ? $('ev-done').checked : false });
   await _ldSaveCfg();
+  // 改名：連到這個活動、原本同名的分帳群組一起改（共享中的群組名稱朋友也看得到，不動）
+  if(old && old !== name){
+    const G = (await _spLoadSafe()).filter(t => t.ev === id && t.name.slice(0, 24) === old && !(t.share && !t.share.gone));
+    G.forEach(t => { t.name = name; });
+    if(G.length){ await _spSave(); G.forEach(t => typeof _spAuto === 'function' && _spAuto(t.id)); }
+  }
   $('ev-ed').remove();
   // 新活動的日期範圍裡已經有帳：問要不要整理進來
   if(isNew && from && !document.getElementById('ld-ed')){
@@ -165,6 +171,7 @@ async function evView(id){
   const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const byDay = {}; L.forEach(t => (byDay[t.date] = byDay[t.date] || []).push(t));
   const live = e.auto && !e.done && _evIn(e, today());
+  const G = (await _spLoadSafe()).filter(g => g.ev === id);
   const html = `
     <div class="gc-dim">${_evRange(e)}${days ? ` · ${days} 天` : ''}${live ? ' · <b class="ev-on">進行中，新記的帳會自動歸進來</b>' : ''}</div>
     <div class="ld-sum">
@@ -180,11 +187,13 @@ async function evView(id){
       <button class="plan-ed-del spl-sec" onclick="evBulk('${id}')">📥 整理舊帳</button>
       <button class="plan-ed-del spl-sec" onclick="evEdit('${id}')">✏️ 編輯</button>
     </div>
+    ${G.length ? `<div class="gc-h">分帳</div>${G.map(g => `<div class="ld-row spl-trow" onclick="spTrip('${g.id}','settle')"><span class="ld-ic">🤝</span>
+      <span class="ld-tx"><b>${esc(g.name)}</b><small>${g.members.length} 人 · 共 ${_spFmtU(_spCalc(g).spend, g.base)}${g.synced ? '' : ' · 還沒記進記帳，活動總花費沒算到'}</small></span>${_spSt(g, _spCalc(g))}</div>`).join('')}` : ''}
     ${rows.length ? `<div class="gc-h">分類</div>${rows.map(([cid, v]) => { const c = _ldCat(cfg, 'out', cid); return `<div class="spl-bal"><span>${c.icon} ${esc(c.name)}</span>
       <span class="spl-bbar full"><i style="width:${v / rows[0][1] * 100}%"></i></span><b>${_ldMoney(v)} <small>${Math.round(v / s.out * 100)}%</small></b></div>`; }).join('')}` : ''}
     <div class="gc-h">帳目（${L.length} 筆）</div>
     ${Object.keys(byDay).sort().reverse().map(d => { const dt = _planDate(d), dd = byDay[d], o = _evSum(dd).net;
-      return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth() + 1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）</span><span>${o ? '<b class="out">' + _ldMoney(o) + '</b>' : ''}</span></div>${dd.map(t => _ldRow(cfg, { ...t, ev:'' })).join('')}</div>`; }).join('')
+      return `<div class="ld-day"><div class="ld-day-h"><span>${dt.getMonth() + 1}/${dt.getDate()}（${_PLAN_WD[dt.getDay()]}）</span><span>${o ? '<b class="out">' + _ldMoney(o) + '</b>' : ''}</span></div>${dd.map(t => _ldRow(cfg, { ...t, ev:'', _evN:e.name })).join('')}</div>`; }).join('')
       || '<div class="plan-wk-none">還沒有帳。記帳時選這個活動，或按「📥 整理舊帳」把以前的帳歸進來</div>'}
     ${L.length ? `<div class="plan-ed-actions"><button class="plan-ed-del spl-sec" onclick="_evCsv('${id}')">⬇ 匯出這個活動</button></div>` : ''}`;
   const title = `<button class="spl-back" onclick="_EV.view=null;ledgerEvents()" aria-label="全部活動">‹</button>${e.icon} ${esc(e.name)}`;

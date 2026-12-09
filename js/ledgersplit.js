@@ -93,14 +93,15 @@ function _spSettle(t, bal){
 async function ledgerSplit(){
   await _spLoad(true);
   document.getElementById('sp-tr')?.remove();
-  const L = _SP.trips.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  const L = _SP.trips.slice().sort((a, b) => (b.at || 0) - (a.at || 0)), cfg = await _ldCfg(), EV = typeof _evGet === 'function';
+  const ev0 = EV ? ((_evAuto(cfg, today()) || {}).id || '__new') : '';
   _ldSheet('sp-ls', '✈️ 分帳', `
     <div class="gc-dim">旅遊、聚餐、室友一起花錢：每筆記誰付的、分給誰，App 算出誰該還誰多少（用最少次數還完）。</div>
     ${L.length ? L.map(t => {
-      const c = _spCalc(t), mb = c.bal[t.me] || 0, done = c.n && !Object.values(c.bal).some(v => v);
-      return `<div class="ld-row spl-trow" onclick="spTrip('${t.id}','list')"><span class="ld-ic">${t.share && !t.share.gone ? '🔗' : '✈️'}</span>
-        <span class="ld-tx"><b>${esc(t.name)}</b><small>${t.members.length} 人 · ${c.n} 筆 · 共 ${_spFmtU(c.spend, t.base)}</small></span>
-        <span class="spl-st ${done ? 'ok' : mb > 0 ? 'in' : mb < 0 ? 'out' : ''}">${done ? '✓ 已結清' : mb > 0 ? '應收 ' + _spFmtU(mb, t.base) : mb < 0 ? '要付 ' + _spFmtU(-mb, t.base) : '我不用付'}</span></div>`;
+      const c = _spCalc(t), ev = EV && t.ev && _evGet(cfg, t.ev);
+      return `<div class="ld-row spl-trow" onclick="spTrip('${t.id}','list')"><span class="ld-ic">${t.share && !t.share.gone ? '🔗' : ev ? ev.icon : '✈️'}</span>
+        <span class="ld-tx"><b>${esc(t.name)}</b><small>${t.members.length} 人 · ${c.n} 筆 · 共 ${_spFmtU(c.spend, t.base)}${ev && ev.name !== t.name.slice(0, 24) ? ' · 活動 ' + esc(ev.name) : ''}</small></span>
+        ${_spSt(t, c)}</div>`;
     }).join('') : '<div class="plan-wk-none">還沒有分帳群組</div>'}
     <div class="gc-h">新增分帳群組</div>
     <label class="ld-lbl">名稱</label><input class="plan-ed-input" id="sp-n-name" placeholder="例如：東京五日遊、週五聚餐" maxlength="30">
@@ -110,8 +111,40 @@ async function ledgerSplit(){
     </div>
     <label class="ld-lbl">其他成員（用空白、逗號或換行隔開）</label>
     <textarea class="plan-ed-input" id="sp-n-mem" rows="2" placeholder="例如：小明 小華 阿凱"></textarea>
+    ${EV ? `<label class="ld-lbl">歸到活動（記進記帳的帳會算在這個活動）</label><select class="plan-ed-input" id="sp-n-ev">${_spEvOpts(cfg, ev0)}</select>` : ''}
     <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_spCreate()">建立</button></div>
     <div class="gc-dim">結算幣別＝最後要用什麼錢還（通常是台幣）。出國的消費可以直接記外幣，每筆會用你填的匯率換算。</div>`, true);
+}
+// 我在這個群組的狀態（群組清單、活動總覽共用）
+function _spSt(t, c){
+  const mb = c.bal[t.me] || 0, done = c.n && !Object.values(c.bal).some(v => v);
+  return `<span class="spl-st ${done ? 'ok' : mb > 0 ? 'in' : mb < 0 ? 'out' : ''}">${done ? '✓ 已結清' : mb > 0 ? '應收 ' + _spFmtU(mb, t.base) : mb < 0 ? '要付 ' + _spFmtU(-mb, t.base) : '我不用付'}</span>`;
+}
+// ── 群組連到活動（v5.0，參考 Splitwise／Tricount 建群組時選旅行、Cashew 旅行模式）──
+//   一個群組最多連一個活動；記進記帳的那幾筆歸到這個活動；改群組名稱時，同名的活動一起改（活動改名也會改回群組）
+function _spEvOpts(cfg, cur, nm){
+  return `<option value="__new"${cur === '__new' ? ' selected' : ''}>＋ 建立活動${nm ? '「' + esc(nm.slice(0, 24)) + '」' : '（跟群組同名）'}</option>`
+    + _evList(cfg).filter(e => !e.done || e.id === cur).map(e => `<option value="${e.id}"${e.id === cur ? ' selected' : ''}>${e.icon} ${esc(e.name)}</option>`).join('')
+    + `<option value=""${cur === '' ? ' selected' : ''}>不歸到活動（室友、聚餐這類）</option>`;
+}
+async function _spSetEv(t, ev, cfg){
+  if(typeof _evList !== 'function') return;
+  if(ev === '__new'){
+    const ds = t.exps.map(e => e.date).sort();
+    const ne = { id:'v' + Date.now().toString(36), at:Date.now(), name:t.name.slice(0, 24), icon:'✈️', from:ds[0] || today(), to:ds[ds.length - 1] || '', budget:0, auto:false, done:false, sp:t.id };
+    _evList(cfg).push(ne); await _ldSaveCfg(); ev = ne.id;
+  }
+  const old = t.ev || '';
+  // 已經記進記帳的：原本歸在舊活動（或沒歸）的跟著換；你在記帳裡自己歸到別的活動的不動
+  if(old !== ev) await _evRetag(x => x.sp && x.sp.startsWith(t.id + ':') && x.type !== 'tr' && (x.ev ? x.ev === old : !!ev), ev || null);
+  t.ev = ev;
+}
+// 跟群組一起建立的活動：日期跟著帳目延長（只會變長，不會縮短你自己改的）
+async function _spEvFit(t, cfg){
+  const e = t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev);
+  if(!e || e.sp !== t.id || !t.exps.length) return;
+  const ds = t.exps.map(x => x.date).sort(), a = ds[0], b = ds[ds.length - 1];
+  if(a < e.from || b > (e.to || '')){ if(a < e.from) e.from = a; if(b > (e.to || '')) e.to = b; await _ldSaveCfg(); }
 }
 function _spSplitNames(s){ return [...new Set(String(s || '').split(/[\s,，、;；]+/).map(x => x.trim()).filter(Boolean))]; }
 async function _spCreate(){
@@ -122,6 +155,7 @@ async function _spCreate(){
   if(!others.length){ toast('至少要再加一位成員'); return; }
   const members = [meN, ...others].slice(0, 30).map((n, i) => ({ id:'m' + i, name:n.slice(0, 12) }));
   const t = { id:_spUid('g'), name, base:document.getElementById('sp-n-base').value || 'TWD', me:'m0', members, rates:{}, lastCur:'', exps:[], at:Date.now() };
+  const sel = document.getElementById('sp-n-ev'); if(sel) await _spSetEv(t, sel.value, await _ldCfg());
   _SP.trips.push(t); await _spSave();
   spTrip(t.id, 'list');
 }
@@ -133,6 +167,9 @@ async function spTrip(tid, tab){
   if(tab) _SP.tab = tab;
   document.getElementById('sp-ls')?.remove();
   const cfg = await _ldCfg(), c = _spCalc(t), mb = c.bal[t.me] || 0, B = t.base;
+  const ev = t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev);
+  if(ev) await _spEvFit(t, cfg);
+  const evS = ev ? _evSum((await _ldAllTx()).filter(x => x.ev === ev.id)).net : 0;
   const tabs = [['list','帳目'],['settle','結算'],['stats','統計'],['set','設定']];
   let inner = '';
   if(_SP.tab === 'list'){
@@ -177,6 +214,7 @@ async function spTrip(tid, tab){
   } else {
     const used = new Set(); t.exps.forEach(e => { const x = _spExpU(t, e); Object.keys(x.paid).concat(Object.keys(x.owed)).forEach(k => used.add(k)); });
     inner = `<label class="ld-lbl">名稱</label><input class="plan-ed-input" id="sp-s-name" value="${esc(t.name)}" maxlength="30">
+      ${typeof _evList === 'function' ? `<label class="ld-lbl">歸到活動</label><select class="plan-ed-input" id="sp-s-ev">${_spEvOpts(cfg, ev ? ev.id : '', t.name)}</select>` : ''}
       <div class="gc-h">成員</div>
       ${t.members.map(m => `<div class="ld-ct"><span class="spl-me">${m.id === t.me ? '我' : ''}</span>
         <input class="plan-ed-input" data-m="${m.id}" value="${esc(m.name)}" maxlength="12">
@@ -211,6 +249,7 @@ async function spTrip(tid, tab){
       <div><small>${mb > 0 ? '我應收' : mb < 0 ? '我要付' : '我的結餘'}</small><b class="${mb > 0 ? 'in' : mb < 0 ? 'out' : ''}">${_spFmtU(Math.abs(mb), B)}</b></div>
     </div>
     ${t.share && typeof _shBar === 'function' ? _shBar(t) : ''}
+    ${ev ? `<button class="ev-live" onclick="evView('${ev.id}')"><span>${ev.icon} <b>${esc(ev.name)}</b> 活動總花費 ${_ldMoney(evS)}<small>含你自己另外記的帳${t.synced ? '' : '；這個分帳要「記進記帳」才會算進去'}</small></span><i>›</i></button>` : ''}
     <div class="ld-seg spl-tabs">${tabs.map(([v, n]) => `<button class="${_SP.tab === v ? 'on' : ''}" onclick="spTrip('${t.id}','${v}')">${n}</button>`).join('')}</div>
     ${inner}`;
   // 已經開著：只換內容（切分頁、存完帳不要整張重新滑上來）；同一分頁保留捲動位置
@@ -573,8 +612,12 @@ function _spCsv(tid){
 
 // ── 設定 ───────────────────────────────────────────────────
 async function _spSetSave(tid){
-  const t = _spT(tid), $ = id => document.getElementById(id);
+  const t = _spT(tid), $ = id => document.getElementById(id), cfg = await _ldCfg(), old = t.name;
   const name = $('sp-s-name').value.trim(); if(name) t.name = name;
+  // 活動：換了就換；沒換、名稱改了，同名的活動一起改
+  const sel = $('sp-s-ev'), e0 = t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev);
+  if(sel && sel.value !== (e0 ? e0.id : '')) await _spSetEv(t, sel.value, cfg);
+  else if(e0 && t.name !== old && e0.name === old.slice(0, 24)){ e0.name = t.name.slice(0, 24); await _ldSaveCfg(); }
   const names = new Set();
   for(const i of document.querySelectorAll('#sp-tr [data-m]')){
     const m = t.members.find(x => x.id === i.dataset.m), v = i.value.trim().slice(0, 12);
@@ -650,6 +693,7 @@ async function _spLedger(t){
   const real = id => id && id !== _SP_ACC && cfg.accs.some(a => a.id === id) ? id : '';
   const acc0 = real(t.acc) || (cfg.accs.find(a => !a.hidden && a.id !== _SP_ACC) || {}).id || '';
   const ev = t.ev && typeof _evGet === 'function' && _evGet(cfg, t.ev) ? t.ev : '';
+  if(ev) await _spEvFit(t, cfg);
   const money = u => Math.round(u / 10 ** d * k * 100) / 100;
   const visCat = id => cfg.cats.out.some(c => c.id === id && !c.hidden) ? id : (cfg.cats.out.find(c => c.id === 'other' && !c.hidden) || cfg.cats.out.find(c => !c.hidden) || {}).id || '';
   const pre = t.id + ':', want = {}, tag = `✈️ ${t.name}｜`;
@@ -708,12 +752,10 @@ async function _spToLedger(tid){
     <div class="ld-row2"><label><span>預設帳戶（我付錢、收錢用的）</span><select id="sp-sy-acc">${cfg.accs.filter(a => !a.hidden && a.id !== _SP_ACC).map(a => `<option value="${a.id}"${a.id === acc ? ' selected' : ''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
       ${t.base !== 'TWD' ? `<label><span>1 ${t.base} ＝幾台幣</span><input id="sp-sy-rate" inputmode="decimal" value="${t.twd || ''}"></label>` : ''}</div>
     ${typeof _evList === 'function' ? (() => {
-      const ds = t.exps.map(e => e.date).sort(), f = ds[0] || today(), l = ds[ds.length - 1] || f;
+      const f = t.exps.map(e => e.date).sort()[0] || today();
       const evs = _evList(cfg).filter(e => !e.done || e.id === t.ev);
       const def = t.ev != null && (t.ev === '' || _evGet(cfg, t.ev)) ? t.ev : ((evs.find(e => _evIn(e, f)) || {}).id || '__new');
-      return `<div class="ld-row2"><label><span>歸到活動</span><select id="sp-sy-ev">
-        <option value=""${def === '' ? ' selected' : ''}>不歸到活動</option><option value="__new"${def === '__new' ? ' selected' : ''}>＋ 建立活動「${esc(t.name)}」（${f.slice(5).replace('-','/')}–${l.slice(5).replace('-','/')}）</option>
-        ${evs.map(e => `<option value="${e.id}"${e.id === def ? ' selected' : ''}>${e.icon} ${esc(e.name)}</option>`).join('')}</select></label></div>
+      return `<div class="ld-row2"><label><span>歸到活動</span><select id="sp-sy-ev">${_spEvOpts(cfg, def, t.name)}</select></label></div>
         <div class="gc-dim">歸到活動後，活動總覽會把這次分帳和你自己另外花的一起算。</div>`; })() : ''}
     <div class="plan-ed-actions">
       ${t.auto ? `<button class="plan-ed-del" onclick="_spLdOff('${t.id}')">停止自動</button>` : ''}
@@ -732,15 +774,7 @@ async function _spSyncGo(tid){
   t.auto = $('sp-sy-auto').checked;
   t.flow = $('sp-sy-flow').checked;
   // 歸到活動
-  let ev = $('sp-sy-ev') ? $('sp-sy-ev').value : (t.ev || '');
-  if(ev === '__new'){
-    const ds = t.exps.map(e => e.date).sort();
-    const ne = { id:'v' + Date.now().toString(36), at:Date.now(), name:t.name.slice(0, 24), icon:'✈️', from:ds[0] || today(), to:ds[ds.length - 1] || today(), budget:0, auto:false, done:false };
-    _evList(cfg).push(ne); await _ldSaveCfg(); ev = ne.id;
-  }
-  // 換了群組的活動：之前自動歸到舊活動的那幾筆先拿掉
-  if(t.ev && t.ev !== ev && typeof _evRetag === 'function') await _evRetag(x => x.sp && x.sp.startsWith(t.id + ':') && x.ev === t.ev, null);
-  t.ev = ev;
+  if($('sp-sy-ev')) await _spSetEv(t, $('sp-sy-ev').value, cfg);
   const r = await _spLedger(t);
   $('sp-sync')?.remove();
   toast(r && r.add + r.upd + r.del ? `記帳：新增 ${r.add} 筆${r.upd ? `、更新 ${r.upd} 筆` : ''}${r.del ? `、刪掉 ${r.del} 筆` : ''}${t.auto ? '，之後會自動更新' : ''}` : '記帳裡已經是最新的' + (t.auto ? '，之後會自動更新' : ''), 3500);

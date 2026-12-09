@@ -197,7 +197,8 @@ function _ldRow(cfg, t, paid){
   else if(tr) sub.push(t.sp.endsWith(':p') ? '代墊 · ' + A(t.acc) : '還款 · ' + A(t.acc === S ? t.acc2 : t.acc));
   else sub.push(paid ? `我付 ${_ldMoney(paid.amount)}（${A(paid.acc)}）` : t.acc === S ? '別人先付' : A(t.acc));
   if(t.fx) sub.push(_ldFxTxt(t.fx));
-  const tags = (m ? `<i class="ev-tag">✈️ ${esc(m[1])}</i>` : '') + (ev ? `<i class="ev-tag">${ev.icon} ${esc(ev.name)}</i>` : '') + (t.recur ? ' 🔁' : '') + (t.nid ? ' 🔔' : '');
+  const same = m && m[1].slice(0, 24) === (ev ? ev.name : t._evN);   // 分帳群組和活動同名：只顯示一次，加 🤝 表示是分帳
+  const tags = (m && !same ? `<i class="ev-tag">🤝 ${esc(m[1])}</i>` : same && !ev ? ' 🤝' : '') + (ev ? `<i class="ev-tag">${ev.icon} ${esc(ev.name)}${same ? ' 🤝' : ''}</i>` : '') + (t.recur ? ' 🔁' : '') + (t.nid ? ' 🔔' : '');
   return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
     <span class="ld-ic">${c.icon}</span>
     <span class="ld-tx"><b>${esc(title)}</b><small>${esc(sub.join(' · '))}${tags}</small></span>
