@@ -198,7 +198,7 @@ function _ldRow(cfg, t, paid){
   else sub.push(paid ? `我付 ${_ldMoney(paid.amount)}（${A(paid.acc)}）` : t.acc === S ? '別人先付' : A(t.acc));
   if(t.fx) sub.push(_ldFxTxt(t.fx));
   const same = m && m[1].slice(0, 24) === (ev ? ev.name : t._evN);   // 分帳群組和活動同名：只顯示一次，加 🤝 表示是分帳
-  const tags = (m && !same ? `<i class="ev-tag">🤝 ${esc(m[1])}</i>` : same && !ev ? ' 🤝' : '') + (ev ? `<i class="ev-tag">${ev.icon} ${esc(ev.name)}${same ? ' 🤝' : ''}</i>` : '') + (t.recur ? ' 🔁' : '') + (t.nid ? ' 🔔' : '');
+  const tags = (m && !same ? `<i class="ev-tag">🤝 ${esc(m[1])}</i>` : same && !ev ? ' 🤝' : '') + (ev ? `<i class="ev-tag">${ev.icon} ${esc(ev.name)}${same ? ' 🤝' : ''}</i>` : '') + (t.recur ? ' 🔁' : '') + (t.nid ? ' 🔔' : '') + (t.memo ? ' 📝' : '');
   return `<div class="ld-row" onclick="ledgerEdit('${t.date}','${t.id}')">
     <span class="ld-ic">${c.icon}</span>
     <span class="ld-tx"><b>${esc(title)}</b><small>${esc(sub.join(' · '))}${tags}</small></span>
@@ -262,6 +262,8 @@ async function _ldEditor(t, preset){
     <div id="ld-evbox"></div>
     <label class="ld-lbl">備註</label>
     <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80" list="ld-names" onchange="_ldNoteCat()"><datalist id="ld-names"></datalist>
+    <details class="ld-memo" id="ld-memod"${def.memo ? ' open' : ''}><summary>📝 明細／詳細備註</summary>
+      <textarea id="ld-memo" class="plan-ed-input" rows="4" maxlength="2000" placeholder="例如：拉麵 ×2　560&#10;可樂　60&#10;或任何想記下的細節（拍收據會自動填品項）">${esc(def.memo || '')}</textarea></details>
     <div id="ld-ph" class="ld-ph"></div>
     ${isNew ? '<div id="ld-spbtn"></div>' : ''}
     <div class="plan-ed-actions">
@@ -394,6 +396,7 @@ async function _ldSave(again){
   if(type !== 'tr' && !cat){ const cfg = await _ldCfg(); cat = (cfg.cats[type].find(c => !c.hidden) || {}).id || ''; }
   const t = { ...(old || {}), id:old ? old.id : 't' + Date.now(), date, type, amount, cat, acc, acc2, note, at:old ? old.at : Date.now() };
   if(type !== 'tr' && ov._ev) t.ev = ov._ev; else delete t.ev;
+  const memo = (document.getElementById('ld-memo')?.value || '').trim().slice(0, 2000); if(memo) t.memo = memo; else delete t.memo;
   if(fx) t.fx = fx; else delete t.fx;
   if(old && old.date.slice(0,7) !== date.slice(0,7)){
     const L = await _ldMonth(old.date.slice(0,7)); await _ldSaveMonth(old.date.slice(0,7), L.filter(x => x.id !== old.id));
@@ -407,7 +410,7 @@ async function _ldSave(again){
   _LD.month = date.slice(0,7);
   await _ldBudgetWarn(t);
   if(again){
-    document.getElementById('ld-amt').value = ''; document.getElementById('ld-note').value = ''; _ldAmtHint();
+    document.getElementById('ld-amt').value = ''; document.getElementById('ld-note').value = ''; document.getElementById('ld-memo').value = ''; document.getElementById('ld-memod').open = false; _ldAmtHint();
     ov._ph = ov._ph0 = ''; ov._catPicked = false; _ldPhR(); const mb = document.getElementById('ai-match'); if(mb) mb.innerHTML = '';
     toast('已記下 ✓ ' + _ldMoney(amount) + (fx ? `（${_ldFxTxt(fx)}）` : ''));
     document.getElementById('ld-amt').focus();
@@ -648,8 +651,8 @@ async function ledgerExport(){
   if(!all.length){ toast('還沒有記帳資料'); return; }
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const evName = id => { const e = id && typeof _evGet === 'function' ? _evGet(cfg, id) : null; return e ? e.name : ''; };
-  const rows = [['日期','類型','金額','分類','帳戶','轉入帳戶','備註','活動','外幣']].concat(all.map(t => [t.date, t.type === 'out' ? '支出' : t.type === 'in' ? '收入' : '轉帳', t.amount,
-    t.type === 'tr' ? '' : _ldCat(cfg, t.type, t.cat).name, _ldAcc(cfg, t.acc).name, t.type === 'tr' ? _ldAcc(cfg, t.acc2).name : '', t.note || '', evName(t.ev), t.fx ? `${t.fx.c} ${t.fx.a} @${t.fx.r}` : '']));
+  const rows = [['日期','類型','金額','分類','帳戶','轉入帳戶','備註','活動','外幣','明細']].concat(all.map(t => [t.date, t.type === 'out' ? '支出' : t.type === 'in' ? '收入' : '轉帳', t.amount,
+    t.type === 'tr' ? '' : _ldCat(cfg, t.type, t.cat).name, _ldAcc(cfg, t.acc).name, t.type === 'tr' ? _ldAcc(cfg, t.acc2).name : '', t.note || '', evName(t.ev), t.fx ? `${t.fx.c} ${t.fx.a} @${t.fx.r}` : '', t.memo || '']));
   dl('﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), '記帳_' + today() + '.csv', 'text/csv');
   toast('已匯出 ' + all.length + ' 筆');
 }

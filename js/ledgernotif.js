@@ -308,6 +308,7 @@ async function _lnRecord(it, e, auto){
   const P = _lnPlug();
   const t = { id:'t' + Date.now() + Math.random().toString(36).slice(2,6), date:it.date, type:e.type, amount:e.amount, cat:e.cat, acc:e.acc, acc2:'',
     note:(e.merchant || '').trim(), at:it.time || Date.now(), nid:it.id };
+  if(e.memo) t.memo = e.memo;   // 拍收據讀到的明細（ledgerai.js）
   if(typeof _evAuto === 'function'){ const ev = _evAuto(await _ldCfg(), it.date); if(ev) t.ev = ev.id; }
   const mk = it.date.slice(0, 7), L = await _ldMonth(mk);
   if(!L.some(x => x.nid === it.id)){ L.push(t); await _ldSaveMonth(mk, L); }

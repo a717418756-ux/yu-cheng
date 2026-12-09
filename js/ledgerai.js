@@ -34,15 +34,21 @@ async function _aiReceipt(f, type){
   const r = await aiCall([{ text:'這是一張收據或發票的照片。讀出：店家名稱、實付總金額（含稅、扣除折扣後的最後金額，不是小計）、幣別、消費日期。\n' + _AI_RULE +
     (names.length ? '\n以下是已經記過的名稱，同一家店請完全沿用這裡的寫法：' + names.join('、') : '') +
     '\n分類從這些 id 選一個最合適的：' + _aiCatList(cfg, tp) +
-    '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。' }, aiPic(img.b64)], {
-    type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' } },
-    required:['name', 'amount', 'currency', 'date', 'cat'] });
+    '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。' +
+    '\nitems：收據上的每個品項（name 照收據寫，外文後面括號附繁體中文；qty 數量；price 這個品項的小計），折扣、稅、服務費也各列一行（折扣 price 寫負數）；看不清楚或沒有明細就空陣列，不要猜。' }, aiPic(img.b64)], {
+    type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' },
+      items:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ name:{ type:'STRING' }, qty:{ type:'NUMBER' }, price:{ type:'NUMBER' } }, required:['name', 'price'] } } },
+    required:['name', 'amount', 'currency', 'date', 'cat', 'items'] });
   if(!(r.amount > 0)) throw new Error('看不出是收據，請再拍清楚一點');
   r.name = String(r.name || '').trim().slice(0, 80);
   r.amount = Math.round(r.amount * 100) / 100;
   r.currency = String(r.currency || '').toUpperCase(); if(!curs.includes(r.currency)) r.currency = '';
   r.date = /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today() ? r.date : '';
   if(!cfg.cats[tp].some(c => c.id === r.cat && !c.hidden)) r.cat = '';
+  // 明細：「品名 ×數量　小計」一行一項
+  r.memo = (Array.isArray(r.items) ? r.items : []).filter(x => x && String(x.name || '').trim()).slice(0, 60)
+    .map(x => String(x.name).trim().slice(0, 60) + (x.qty > 1 ? ' ×' + +x.qty : '') + (+x.price ? '　' + _ldMoney(+x.price) : '')).join('\n').slice(0, 2000);
+  delete r.items;
   if(await getSetting(_AI_PH, false)) r.ph = (await aiImg(f, 1000, 0.7)).url;
   return r;
 }
@@ -56,6 +62,7 @@ async function _aiFill(r){
   if(r.date){ document.getElementById('ld-date').value = r.date; if(typeof _evEdDate === 'function') _evEdDate(); }
   if(r.name) document.getElementById('ld-note').value = r.name;
   if(r.cat){ ov._cat = r.cat; ov._catPicked = true; _ldRenderCats(); }
+  const mm = document.getElementById('ld-memo'); if(r.memo && mm && !mm.value.trim()){ mm.value = r.memo; document.getElementById('ld-memod').open = true; }
   const a = document.getElementById('ld-acc'); if(r.acc && a && [...a.options].some(o => o.value === r.acc)) a.value = r.acc;
   _ldAmtHint();
 }
@@ -148,7 +155,8 @@ function _aiMatch(r){
 async function _aiMerge(id){
   const ov = document.getElementById('ld-ed'), it = _LN.items.find(x => x.id === id); if(!ov || !it){ toast('這則通知已經處理過了'); return; }
   const e = Object.assign({}, _LN.edit[id] || _lnDefaults(it), { merchant:document.getElementById('ld-note').value.trim(), cat:ov._cat || (_LN.edit[id] || _lnDefaults(it)).cat });
-  const t = await _lnRecord(it, e, false);
+  const memo = (document.getElementById('ld-memo')?.value || '').trim().slice(0, 2000);
+  const t = await _lnRecord(it, memo ? { ...e, memo } : e, false);
   if(ov._ph) await setSetting('ld_ph_' + t.id, ov._ph);
   await _ldBudgetWarn(t);
   _lnDrop([id]); ov.remove(); _LD.month = t.date.slice(0, 7);
@@ -164,7 +172,8 @@ async function _aiLnScan(inp, id){
     const r = await _aiReceipt(f, e.type);
     if(r.name) e.merchant = r.name;
     if(r.cat) e.cat = r.cat;
-    let msg = '已填好名稱和分類，請確認後按記帳';
+    if(r.memo) e.memo = r.memo;
+    let msg = '已填好名稱和分類' + (r.memo ? '，明細記帳後點那筆可以看' : '') + '，請確認後按記帳';
     if(!(e.amount > 0) && r.currency === 'TWD'){ e.amount = r.amount; e.pick = it.p.nums.findIndex(x => x.v === r.amount); }
     else if(r.currency === 'TWD' && Math.abs(r.amount - e.amount) >= 1) msg = `收據 ${_ldMoney(r.amount)} 和通知 ${_ldMoney(e.amount)} 不一樣，請確認金額`;
     toast(msg, 3500);
