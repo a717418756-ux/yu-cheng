@@ -144,7 +144,8 @@ function openEngUpload(){
     <div class="eng-up-opts">
       <button class="eng-up-opt" data-src="text"><span class="eu-ic">📝</span><span class="eu-tx"><b>貼上文字</b><small>直接貼英文段落</small></span></button>
       <button class="eng-up-opt" data-src="pdf"><span class="eu-ic">📄</span><span class="eu-tx"><b>PDF 檔案</b><small>自動抽取文字</small></span></button>
-      <button class="eng-up-opt" data-src="ocr"><span class="eu-ic">📷</span><span class="eu-tx"><b>拍照 / 圖片</b><small>OCR 辨識文字（較慢）</small></span></button>
+      <button class="eng-up-opt" data-src="ocrcam"><span class="eu-ic">📷</span><span class="eu-tx"><b>拍照</b><small>OCR 辨識文字（較慢）</small></span></button>
+      <button class="eng-up-opt" data-src="ocr"><span class="eu-ic">🖼</span><span class="eu-tx"><b>相簿圖片</b><small>OCR 辨識文字（較慢）</small></span></button>
     </div>
     <button class="eng-sheet-cancel" data-cancel>取消</button>
   </div>`;
@@ -159,7 +160,7 @@ function openEngUpload(){
 function _startUpload(src){
   if(src==='text') _uploadText();
   else if(src==='pdf') _uploadPDF();
-  else if(src==='ocr') _uploadOCR();
+  else if(src==='ocr' || src==='ocrcam') _uploadOCR(src==='ocrcam');
 }
 
 // ── 貼上文字 ──
@@ -217,9 +218,9 @@ function _uploadPDF(){
 }
 
 // ── 圖片 OCR ──
-function _uploadOCR(){
+function _uploadOCR(cam){
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = 'image/*';
+  inp.type = 'file'; inp.accept = 'image/*'; if(cam) inp.capture = 'environment';   // v5.1.3 📷 直接開相機
   inp.onchange = async ()=>{
     const file = inp.files[0]; if(!file) return;
     const prog = _ocrProgress();

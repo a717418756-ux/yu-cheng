@@ -50,11 +50,18 @@ function aiImg(file, max = 1600, q = 0.85){
   });
 }
 const aiPic = b64 => ({ inline_data:{ mime_type:'image/jpeg', data:b64 } });
-// 選照片（相機或相簿）
+// 選照片：📷 直接開相機（capture）或 🖼 相簿；App 外殼沒標 capture 只會開相簿
 function aiPick(){
   return new Promise(ok => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
-    i.onchange = () => ok(i.files && i.files[0] || null); i.click();
+    const ov = document.createElement('div'); ov.className = 'ov-sheet-c z400';
+    ov.innerHTML = `<div class="eng-sheet"><div class="eng-sheet-bar"></div><div class="eng-up-opts">
+      <label class="eng-up-opt"><span class="eu-ic">📷</span><span class="eu-tx"><b>拍照</b></span><input type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="eng-up-opt"><span class="eu-ic">🖼</span><span class="eu-tx"><b>從相簿選</b></span><input type="file" accept="image/*" hidden></label></div>
+      <button class="eng-sheet-cancel" data-cancel>取消</button></div>`;
+    const done = f => { ov.remove(); ok(f || null); };
+    ov.onclick = e => { if(e.target === ov || e.target.closest('[data-cancel]')) done(); };
+    ov.querySelectorAll('input').forEach(i => i.onchange = () => done(i.files[0]));
+    document.body.appendChild(ov);
   });
 }
 const aiBusy = (btn, on, txt) => { if(btn){ btn.disabled = on; if(txt) btn.textContent = txt; } };
