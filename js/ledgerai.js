@@ -36,7 +36,9 @@ async function _aiReceipt(f, type){
     (names.length ? '\n以下是已經記過的名稱，同一家店請完全沿用這裡的寫法：' + names.join('、') : '') +
     '\n分類從這些 id 選一個最合適的：' + _aiCatList(cfg, tp) +
     '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。' +
-    '\nitems：收據上的每個品項（name 照收據寫，外文後面括號附繁體中文；qty 數量；price 這個品項的小計），折扣、稅、服務費也各列一行（折扣 price 寫負數）；看不清楚或沒有明細就空陣列，不要猜。' }, aiPic(img.b64)], {
+    '\nitems：收據上的每個品項（qty 數量；price 這個品項的小計），折扣、稅、服務費也各列一行（折扣 price 寫負數）；看不清楚或沒有明細就空陣列，不要猜。' +
+    '\nitems 的 name：中文收據照寫。外文收據寫成「繁體中文翻譯（收據原文）」，翻譯要準確、用台灣慣用說法（例：ツナマヨおにぎり → 鮪魚美乃滋飯糰、Iced Americano → 冰美式咖啡、値引 → 折扣、消費税 → 消費稅）；' +
+    '收據上的縮寫、簡稱先依店家類型判斷完整品名再翻；品牌、店名、專有名詞用台灣通用譯名，沒有就保留原文；尺寸、口味、數量單位照實翻出。真的無法確定意思的，照原文寫並在後面加（?），不要亂翻。' }, aiPic(img.b64)], {
     type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' },
       items:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ name:{ type:'STRING' }, qty:{ type:'NUMBER' }, price:{ type:'NUMBER' } }, required:['name', 'price'] } } },
     required:['name', 'amount', 'currency', 'date', 'cat', 'items'] });
@@ -48,7 +50,7 @@ async function _aiReceipt(f, type){
   if(!cfg.cats[tp].some(c => c.id === r.cat && !c.hidden)) r.cat = '';
   // 明細：「品名 ×數量　小計」一行一項
   r.memo = (Array.isArray(r.items) ? r.items : []).filter(x => x && String(x.name || '').trim()).slice(0, 60)
-    .map(x => String(x.name).trim().slice(0, 60) + (x.qty > 1 ? ' ×' + +x.qty : '') + (+x.price ? '　' + _ldMoney(+x.price) : '')).join('\n').slice(0, 2000);
+    .map(x => String(x.name).trim().slice(0, 100) + (x.qty > 1 ? ' ×' + +x.qty : '') + (+x.price ? '　' + _ldMoney(+x.price) : '')).join('\n').slice(0, 2000);
   if(r.memo && r.currency && r.currency !== 'TWD') r.memo = '（金額為 ' + r.currency + '）\n' + r.memo;   // 外幣收據：明細照收據幣別
   delete r.items;
   if(await getSetting(_AI_PH, false)) r.ph = (await aiImg(f, 1000, 0.7)).url;
