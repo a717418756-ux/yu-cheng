@@ -84,6 +84,9 @@ async function renderHome(){  try{
     // v4.89 卡片複習（單字＋閃卡）：另外算，不擋首頁
     if(typeof cardsDue==='function') cardsDue().then(d=>{ const n=d.vocab.length+d.mem.length; if(n && planEl.isConnected) planEl.insertAdjacentHTML('beforeend',
       `<span class="plan-badge newq" role="button" tabindex="0" onclick="cardsReview()" title="到期的單字與記憶庫閃卡">🃏 卡片 ${n}</span>`); }).catch(()=>{});
+    // v5.1.2 App 更新帶來新的官方更正、考古題，舊題庫還沒套用時提示（按了先列細項確認，你改過的不動）
+    (window._exFixN ??= new Promise(r=>setTimeout(r,4000)).then(()=>applyExamFixes(true))).then(n=>{ if(n && planEl.isConnected && !planEl.querySelector('.exfix')) planEl.insertAdjacentHTML('beforeend',
+      `<span class="plan-badge danger exfix" role="button" tabindex="0" onclick="applyExamFixes()" title="官方答案更正、新增考古題：先列細項給你確認才套用">📥 題庫更新 ${n}</span>`); }).catch(()=>{});
   }
   // 數據橫條（危險題、待複習）
   _set('hdb-danger',  dangerQ);
@@ -2928,7 +2931,8 @@ async function rebuildLawIndex(){  try{
 // ── 考古題官方答案更正：data/exam_fixes.json（對照官方答案 PDF 與釋疑結果）──
 // 以 考試別＋年度＋科目＋題號（題組另加 groupId＋groupOrder）對應；
 // 答案只在目前答案等於「原答案」時才改（你自己改過的不動），詳解只附加或替換未改過的
-async function applyExamFixes(){  try{
+// v5.1.2 quiet＝只算還有幾項沒套用（首頁「📥 題庫更新」提示用），不問、不改
+async function applyExamFixes(quiet){  try{
   const r = await fetch('data/exam_fixes.json', { cache:'no-store' });
   if(!r.ok) throw new Error('exam_fixes.json ' + r.status);
   const fx = await r.json();
@@ -2994,7 +2998,7 @@ async function applyExamFixes(){  try{
   // 法規資料庫：以圖片存的表格改成可搜尋的文字。只換仍是原本那張圖的（你換過圖或改過字就不動）
   const lawUpd = [], lawAdd = [];
   if(lawFx.length){
-    const laws = await da('laws');
+    const laws = (await da('laws')).map(l => Object.assign({}, l));   // v5.1.2 改在副本上：只檢查或按取消時不動到快取裡的資料
     for(const f of lawFx){
       // v4.37 lawNew：法規資料庫新增一筆（例：SOP）。資料庫還沒有這個名稱才新增；
       //   已有的只在內容仍是先前版本（lawHash）時更新，你自己改過的不動
@@ -3038,7 +3042,7 @@ async function applyExamFixes(){  try{
         const o = have.get(k(a));
         if(o){
           if(o.note && a.note && a.note.startsWith(o.note) && (['stem', 'groupStem', 'groupId', 'note'].some(f => (o[f] || '') !== (a[f] || '')) || JSON.stringify(o.options) !== JSON.stringify(a.options))){
-            refresh.push(Object.assign(o, { stem:a.stem, groupStem:a.groupStem, groupId:a.groupId, groupOrder:a.groupOrder, num:a.num, options:a.options, note:a.note }));
+            refresh.push(Object.assign({}, o, { stem:a.stem, groupStem:a.groupStem, groupId:a.groupId, groupOrder:a.groupOrder, num:a.num, options:a.options, note:a.note }));
             const t = a.year + ' ' + a.exam + ' ' + a.subject; rf[t] = (rf[t] || 0) + 1;
           }
           continue;
@@ -3050,6 +3054,7 @@ async function applyExamFixes(){  try{
       for(const t in rf) lines.push('考古題補修法註記、修正題目文字：' + t + ' ' + rf[t] + ' 題');
     }
   }catch(e){ logError('examAdds', e); }
+  if(quiet) return upd.length + lawUpd.length + lawAdd.length + adds.length + refresh.length;
   if(!upd.length && !lawUpd.length && !lawAdd.length && !adds.length && !refresh.length){ toast('題庫已是最新的官方答案，不需更正'); return; }
   // 先給分類統計，再列細項：答案有變的排最前面（最需要看），補解析、補法條排後面；視窗內文可捲
   const kind = l => /：答案 /.test(l) ? 0 : /官方另接受|一律給分/.test(l) ? 1 : /補關聯法條/.test(l) ? 3 : /補題號/.test(l) ? 4 : /改為文字表格|法規資料庫/.test(l) ? 5 : /^新增考古題/.test(l) ? 6 : 2;
@@ -3067,7 +3072,8 @@ async function applyExamFixes(){  try{
   if(upd.length || adds.length || refresh.length) await bulkPut('questions', [...upd, ...adds, ...refresh]);
   if(lawUpd.length || lawAdd.length) await bulkPut('laws', [...lawUpd, ...lawAdd]);
   toast('已更正 ' + upd.length + ' 題' + (adds.length ? '、新增 ' + adds.length + ' 題' : '') + (refresh.length ? '、補註記 ' + refresh.length + ' 題' : '') + (lawUpd.length + lawAdd.length ? '、' + (lawUpd.length + lawAdd.length) + ' 筆法規' : ''));
-  }catch(e){ logError('applyExamFixes', e); toast('更正失敗：' + e.message); }}
+  window._exFixN = null; renderHome();
+  }catch(e){ logError('applyExamFixes', e); if(!quiet) toast('更正失敗：' + e.message); return 0; }}
 
 async function quizFromLaw(){  try{
   const lawName=(S.curLawName||window.currentLawName||'').trim();
