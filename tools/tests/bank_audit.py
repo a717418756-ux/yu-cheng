@@ -88,6 +88,15 @@ by_ref = collections.defaultdict(list)
 for (ref, qid) in miss_art: by_ref[ref].append(str(qid))
 for ref, ids in sorted(by_ref.items(), key=lambda x: -len(x[1])):
     R['相關法條在法規庫找不到這一條'].append(f'{ref}（{len(ids)} 題：ID {"、".join(ids[:8])}{"…" if len(ids) > 8 else ""}）')
+# 解析寫到某部法規的條文，但相關法條沒列這部法規（法條排名、篇章練習只看相關法條，會少算）；只列法規庫有這一條的
+_an = lambda a: int(a.split('-')[0]) * 1000 + int((a.split('-') + ['0'])[1])
+_has = lambda name, a: _an(a) in {int(x) for x in art[name] if str(x).isdigit()}
+_pat = re.compile(r'《?(' + '|'.join(map(re.escape, sorted(art, key=len, reverse=True))) + r')》?\s*(?:第\s*(\d+(?:-\d+)?)\s*條|§\s*(\d+(?:-\d+)?))')
+for q in Q:
+    have = {(r.get('ref') or '').split('§')[0] for r in q.get('relatedLaws') or [] if isinstance(r, dict)}
+    add = list(dict.fromkeys(f'{m.group(1)}§{m.group(2) or m.group(3)}' for m in _pat.finditer(q.get('note') or '')
+                             if m.group(1) not in have and _has(m.group(1), m.group(2) or m.group(3))))
+    if add: R['解析引用的法規沒列在相關法條'].append(f'{tag(q)}：建議補 {"、".join(add)}')
 lines = [f'# 題庫內容稽核（唯讀）', '', f'來源：`{src}`，題目 {len(Q)} 題、法規條文 {len(LAWS)} 條。本報告只列出疑點，沒有改任何題目或答案。', '']
 for k, v in R.items():
     lines += [f'## {k}：{len(v)} 筆', ''] + [f'- {x}' for x in v[:200]] + ([f'- …其餘 {len(v) - 200} 筆略'] if len(v) > 200 else []) + ['']
