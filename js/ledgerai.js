@@ -25,7 +25,8 @@ async function _aiLdInit(){
   const box = document.getElementById('ai-ld'); if(!box || !await aiHasKey()) return;
   box.innerHTML = `<div class="ai-bar"><input id="ai-line" placeholder="一句話記帳，例：昨天午餐120現金" enterkeyhint="go" onkeydown="event.key==='Enter'&&_aiLine()">
     <button onclick="_aiLine()" aria-label="AI 填入">✨</button>
-    <label aria-label="拍收據">📷<input type="file" accept="image/*" hidden onchange="_aiScan(this)"></label></div><div id="ai-match"></div>`;
+    <label aria-label="拍收據">📷<input type="file" accept="image/*" capture="environment" hidden onchange="_aiScan(this)"></label>
+    <label aria-label="從相簿選收據">🖼<input type="file" accept="image/*" hidden onchange="_aiScan(this)"></label></div><div id="ai-match"></div>`;
 }
 // 收據 → { name, amount, currency, date, cat, ph }（cat 只會是 type 那邊現有的分類，不是就留空；ph：要保留時的縮圖）
 async function _aiReceipt(f, type){

@@ -269,7 +269,7 @@ function _lnCard(cfg, it){
     </div>
     <div class="ln-f">
       <input class="plan-ed-input ln-m" placeholder="商家／備註" maxlength="80" value="${esc(e.merchant || '')}" oninput="_lnSet('${it.id}','merchant',this.value,1)">
-      ${typeof _aiLnScan === 'function' ? `<label class="ln-cam" aria-label="拍收據補名稱、分類">📷<input type="file" accept="image/*" hidden onchange="_aiLnScan(this,'${it.id}')"></label>` : ''}
+      ${typeof _aiLnScan === 'function' ? `<label class="ln-cam" aria-label="拍收據補名稱、分類">📷<input type="file" accept="image/*" capture="environment" hidden onchange="_aiLnScan(this,'${it.id}')"></label><label class="ln-cam" aria-label="從相簿選收據">🖼<input type="file" accept="image/*" hidden onchange="_aiLnScan(this,'${it.id}')"></label>` : ''}
     </div>
     <div class="ln-f">
       <select onchange="_lnSet('${it.id}','cat',this.value,1)">${cats.map(c => `<option value="${c.id}"${c.id===e.cat?' selected':''}>${c.icon} ${esc(c.name)}</option>`).join('')}</select>

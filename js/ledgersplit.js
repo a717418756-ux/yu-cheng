@@ -330,7 +330,7 @@ const _spOv = () => document.getElementById('sp-ed');
 function _spPhR(){
   const ov = _spOv(), el = document.getElementById('sp-ph'); if(!ov || !el) return;
   el.innerHTML = ov._ph ? `<img src="${ov._ph}" alt="收據" onclick="_spPhView()"><button class="spl-link-btn" onclick="_spPhSet('')">移除照片</button>`
-    : `<label class="spl-link-btn">📷 收據照片<input type="file" accept="image/*" hidden onchange="_spPhPick(this.files[0])"></label><small>只存這支手機</small>`;
+    : `<label class="spl-link-btn">📷 拍收據<input type="file" accept="image/*" capture="environment" hidden onchange="_spPhPick(this.files[0])"></label><label class="spl-link-btn">🖼 相簿<input type="file" accept="image/*" hidden onchange="_spPhPick(this.files[0])"></label><small>只存這支手機</small>`;
 }
 async function _spPhPick(f){
   if(!f) return;
