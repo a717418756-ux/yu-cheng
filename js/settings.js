@@ -138,6 +138,7 @@ async function _restoreAll(bk, tables, per){
   });
   if(per) Object.assign(per, got);
   _cacheInvalidate();
+  window._exFixN = null;   // v5.1.2 換了題庫，首頁「📥 題庫更新」重算
   return n;
 }
 

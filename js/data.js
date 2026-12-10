@@ -2933,16 +2933,20 @@ async function rebuildLawIndex(){  try{
 // 答案只在目前答案等於「原答案」時才改（你自己改過的不動），詳解只附加或替換未改過的
 // v5.1.2 quiet＝只算還有幾項沒套用（首頁「📥 題庫更新」提示用），不問、不改
 async function applyExamFixes(quiet){  try{
-  const r = await fetch('data/exam_fixes.json', { cache:'no-store' });
+  const nc = { cache: quiet ? 'default' : 'no-store' };   // 背景檢查讀 App 內的快取（跟著版本更新），不必每次開 App 重抓 1 MB
+  const r = await fetch('data/exam_fixes.json', nc);
   if(!r.ok) throw new Error('exam_fixes.json ' + r.status);
   const fx = await r.json();
   const qs = await da('questions');
   const h = s => { let x = 0; for(const c of (s||'')) x = (x * 31 + c.codePointAt(0)) >>> 0; return x; };
   const work = new Map(), lines = [], skipped = [], lawFx = [];
+  // v5.1.2 先建索引（考試別＋年度＋科目＋題號／題組序 → 第一個符合的選擇題），不必每筆更正都掃整個題庫；申論題與選擇題可能同題號
+  const qk = (e, y, s, t) => e + '|' + y + '|' + s + '|' + t, ix = new Map();
+  for(const q of qs) if(q.type !== 'es') for(const t of [q.groupId ? 'g' + q.groupId + '|' + q.groupOrder : '', 'n' + q.num])
+    if(t){ const key = qk(q.exam, q.year, q.subject, t); if(!ix.has(key)) ix.set(key, q); }
   for(const f of fx.fixes){
     if(f.lawContent || f.lawNew){ lawFx.push(f); continue; }
-    const q = qs.find(q => q.type !== 'es' && q.exam === f.exam && String(q.year) === f.year && q.subject === f.subject &&   // 申論題與選擇題可能同題號
-      (f.groupId ? (q.groupId === f.groupId && q.groupOrder === f.groupOrder) : String(q.num) === f.num));
+    const q = ix.get(qk(f.exam, f.year, f.subject, f.groupId ? 'g' + f.groupId + '|' + f.groupOrder : 'n' + f.num));
     if(!q) continue;
     // 同一題可能有好幾筆更正（換解析＋補法條…）：累加在同一份工作副本上，避免後一筆蓋掉前一筆
     const n = work.get(q.id) || Object.assign({}, q); let changed = false;
@@ -3034,7 +3038,7 @@ async function applyExamFixes(quiet){  try{
   // v4.93 先前由本檔補入、你沒改過說明的題目（舊說明是新版的開頭），只更新題目文字、選項、說明、題組歸屬（v4.94），答案與作答紀錄不動
   const adds = [], refresh = [];
   try{
-    const ra = await fetch('data/exam_adds.json', { cache:'no-store' });
+    const ra = await fetch('data/exam_adds.json', nc);
     if(ra.ok){
       const k = q => [q.exam, q.year, q.subject, q.groupId ? q.groupOrder : q.num].join('|');
       const have = new Map(qs.map(q => [k(q), q])), now = Date.now(), per = {}, rf = {};
