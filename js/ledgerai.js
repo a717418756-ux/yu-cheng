@@ -207,7 +207,7 @@ async function _aiMemoOne(btn){
   if(!names.length){ toast('明細裡沒有要翻譯的外文'); return; }
   try{
     aiBusy(btn, true, '⏳ 翻譯中…');
-    const c = document.getElementById('ld-cur')?.value, r = _ldFxR(), v = _ldMemoFx(_aiMemoTr(ta.value, await _aiTrNames(names)), c !== 'TWD' && r ? { c, r } : null);   // 外幣金額一起標好
+    const c = document.getElementById('ld-cur')?.value, r = _ldFxR(), v = await _ldMemoCur(_aiMemoTr(ta.value, await _aiTrNames(names)), c !== 'TWD' && r ? { c, r } : null);   // 外幣金額一起標好
     if(v === ta.value) toast('AI 沒有找到要改的'); else { ta.value = v; toast('已翻好，確認後按儲存', 3000); }
   }catch(e){ toast(e.message || String(e), 3500); }
   finally{ aiBusy(btn, false, '🌐 外文翻成中文'); }
@@ -215,14 +215,14 @@ async function _aiMemoOne(btn){
 async function _aiMemoAll(){
   const rows = [];
   for(const row of await da('settings')) if(/^ledger_\d{4}-\d{2}$/.test(row.key) && Array.isArray(row.value))
-    for(const t of row.value) if(t.memo && (t.memo.split('\n').some(l => _aiNeedTr(_aiMemoName(l))) || _ldMemoFx(t.memo, t.fx) !== t.memo)) rows.push(t);
+    for(const t of row.value) if(t.memo && (t.memo.split('\n').some(l => _aiNeedTr(_aiMemoName(l))) || /^\s*（金額為 [A-Z]{3}）/.test(t.memo) || _ldMemoFx(t.memo, t.fx) !== t.memo)) rows.push(t);
   if(!rows.length){ toast('沒有要翻譯的外文明細 ✓'); return; }
   const names = [...new Set(rows.flatMap(t => t.memo.split('\n').map(_aiMemoName).filter(_aiNeedTr)))].slice(0, 300);
   let m = {};
   if(names.length){ toast('AI 翻譯 ' + names.length + ' 個品項中…', 5000); try{ m = await _aiTrNames(names); }catch(e){ toast(e.message || String(e), 3500); return; } }
-  const L = rows.map(t => ({ t, memo:_ldMemoFx(_aiMemoTr(t.memo, m), t.fx).slice(0, 2000) })).filter(x => x.memo !== x.t.memo);   // 外幣明細順便標上幣別、台幣
+  const L = (await Promise.all(rows.map(async t => ({ t, memo:(await _ldMemoCur(_aiMemoTr(t.memo, m), t.fx)).slice(0, 2000) })))).filter(x => x.memo !== x.t.memo);   // 外幣明細順便標上幣別、台幣
   if(!L.length){ toast('AI 沒有找到要改的'); return; }
-  const sh = _ldSheet('ld-memotr', '🌐 外文明細翻成中文', `<div class="gc-dim">共 ${L.length} 筆，勾選的才會改；只改明細的品名、外幣金額標上幣別和台幣，帳的金額、日期、名稱都不動。${names.length >= 300 ? '一次最多翻 300 個品項，套用後再按一次翻其餘的。' : ''}</div>
+  const sh = _ldSheet('ld-memotr', '🌐 外文明細翻成中文', `<div class="gc-dim">共 ${L.length} 筆，勾選的才會改；只改明細的品名、外幣金額標上幣別和台幣（台幣記的帳用參考匯率），帳的金額、日期、名稱都不動。${names.length >= 300 ? '一次最多翻 300 個品項，套用後再按一次翻其餘的。' : ''}</div>
     ${L.map((x, i) => `<label class="ld-row ai-tidy"><input type="checkbox" checked data-i="${i}">
       <span class="ld-tx"><b>${x.t.date.slice(5).replace('-', '/')} ${esc(x.t.note || '')}</b><small style="white-space:pre-line">${esc(x.memo)}</small></span></label>`).join('')}
     <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_aiMemoApply()">套用</button></div>`);

@@ -77,6 +77,14 @@ function _ldMemoFx(memo, fx){
   const re = new RegExp('　(-?)(?:' + sym.replace(/[$.*+?()[\]{}|\\^]/g, '\\$&') + ')?(\\d[\\d,]*(?:\\.\\d+)?)(?:（-?NT\\$[\\d,.]+）)?$');
   return L.map(l => l.replace(re, (x, s, n) => { const v = +n.replace(/,/g, ''); return '　' + s + _spFmtA(v, fx.c) + '（' + s + 'NT$' + _ldMoney(Math.round(v * fx.r)) + '）'; })).join('\n');
 }
+// 明細標的幣別（第一行「（金額為 JPY）」，沒有就看這筆的外幣）；這筆是台幣記的（例如刷卡通知）就用參考匯率換台幣
+async function _ldMemoCur(memo, fx){
+  const c = (String(memo || '').match(/^\s*（金額為 ([A-Z]{3})）/) || [])[1] || fx && fx.c;
+  if(!c || c === 'TWD') return memo;
+  let r = fx && fx.c === c ? fx.r : 0;
+  if(!r){ const x = await fxRate(c, 'TWD'); r = x ? x.r : 0; }
+  return _ldMemoFx(memo, { c, r });
+}
 const _ldFxTxt = fx => typeof _spFmtA === 'function' ? _spFmtA(fx.a, fx.c) : fx.c + ' ' + fx.a;
 
 // 固定收支：到了那天自動記一筆（漏開 App 的月份也補上）
@@ -408,7 +416,7 @@ async function _ldSave(again){
   if(type !== 'tr' && !cat){ const cfg = await _ldCfg(); cat = (cfg.cats[type].find(c => !c.hidden) || {}).id || ''; }
   const t = { ...(old || {}), id:old ? old.id : 't' + Date.now(), date, type, amount, cat, acc, acc2, note, at:old ? old.at : Date.now() };
   if(type !== 'tr' && ov._ev) t.ev = ov._ev; else delete t.ev;
-  const memo = _ldMemoFx((document.getElementById('ld-memo')?.value || '').trim(), fx).slice(0, 2000); if(memo) t.memo = memo; else delete t.memo;
+  const memo = (await _ldMemoCur((document.getElementById('ld-memo')?.value || '').trim(), fx)).slice(0, 2000); if(memo) t.memo = memo; else delete t.memo;
   if(fx) t.fx = fx; else delete t.fx;
   if(old && old.date.slice(0,7) !== date.slice(0,7)){
     const L = await _ldMonth(old.date.slice(0,7)); await _ldSaveMonth(old.date.slice(0,7), L.filter(x => x.id !== old.id));

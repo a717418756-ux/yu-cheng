@@ -508,7 +508,7 @@ async function _spExpSave(){
   const px = ov._pre && ov._pre.tx;
   if(px && t.auto){
     const mk = px.date.slice(0, 7), L = await _ldMonth(mk), x = L.find(y => y.id === px.id);
-    if(x && !x.sp){ const mm = _ldMemoFx(ov._pre.memo, x.fx); if(mm) x.memo = mm; else delete x.memo; x.sp = t.id + ':' + out.id; await _ldSaveMonth(mk, L); }
+    if(x && !x.sp){ const mm = await _ldMemoCur(ov._pre.memo, x.fx); if(mm) x.memo = mm; else delete x.memo; x.sp = t.id + ':' + out.id; await _ldSaveMonth(mk, L); }
     ov._pre.tx = null;
   }
   ov.remove();
