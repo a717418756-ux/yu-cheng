@@ -263,7 +263,8 @@ async function _ldEditor(t, preset){
     <label class="ld-lbl">備註</label>
     <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80" list="ld-names" onchange="_ldNoteCat()"><datalist id="ld-names"></datalist>
     <details class="ld-memo" id="ld-memod"${def.memo ? ' open' : ''}><summary>📝 明細／詳細備註</summary>
-      <textarea id="ld-memo" class="plan-ed-input" rows="4" maxlength="2000" placeholder="例如：拉麵 ×2　560&#10;可樂　60&#10;或任何想記下的細節（拍收據會自動填品項）">${esc(def.memo || '')}</textarea></details>
+      <textarea id="ld-memo" class="plan-ed-input" rows="4" maxlength="2000" placeholder="例如：拉麵 ×2　560&#10;可樂　60&#10;或任何想記下的細節（拍收據會自動填品項）">${esc(def.memo || '')}</textarea>
+      <button type="button" class="spl-link-btn" id="ld-memotr" hidden onclick="_aiMemoOne(this)">🌐 外文翻成中文</button></details>
     <div id="ld-ph" class="ld-ph"></div>
     ${isNew ? '<div id="ld-spbtn"></div>' : ''}
     <div class="plan-ed-actions">
@@ -274,6 +275,7 @@ async function _ldEditor(t, preset){
   _ldRenderCats(); _ldCur(def.fx && def.fx.r);
   _ldFav(isNew);
   if(isNew && typeof _aiLdInit === 'function') _aiLdInit();               // 🤖 拍收據、一句話記帳（ledgerai.js）
+  else if(typeof aiHasKey === 'function') aiHasKey().then(k => k && document.getElementById('ld-memotr')?.removeAttribute('hidden'));   // 舊帳也能把外文明細翻成中文
   ov._ph = ov._ph0 = isNew ? '' : await getSetting('ld_ph_' + t.id, ''); _ldPhR();
   if(typeof _evEdBox === 'function') _evEdBox();
   if(isNew && typeof _spLdBtn === 'function') _spLdBtn();                 // ✈️ 這筆要跟朋友分

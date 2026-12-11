@@ -11,6 +11,9 @@
 const _AI_RULE = '名稱規則：只寫店家或品牌的通用名稱，不含分店、地址、統編；台灣有慣用中文名就用中文名（例：スターバックス→星巴克、세븐일레븐→7-ELEVEN），' +
   '沒有就用原文常見寫法；連鎖品牌固定同一種寫法（7-11、小七、統一超商 都寫 7-ELEVEN）；不是店家的（午餐、房租、薪水）照原意簡短寫。';
 const _AI_PH = 'ld_keep_ph';
+// 外文品項翻譯規則（拍收據、翻譯已記的明細共用）
+const _AI_TR = '外文品項寫成「繁體中文翻譯（原文）」，翻譯要準確、用台灣慣用說法（例：ツナマヨおにぎり → 鮪魚美乃滋飯糰（ツナマヨおにぎり）、Iced Americano → 冰美式咖啡（Iced Americano）、値引 → 折扣（値引）、消費税 → 消費稅（消費税））；' +
+  '收據上的縮寫、簡稱先依店家類型判斷完整品名再翻；品牌、店名、專有名詞用台灣通用譯名，沒有就保留原文；尺寸、口味、數量單位照實翻出。真的無法確定意思的，照原文寫並在後面加（?），不要亂翻。';
 
 // 已記過的名稱（最常用的在前），給 AI 沿用同一種寫法
 async function _aiNames(){
@@ -23,6 +26,7 @@ const _aiCatList = (cfg, type) => cfg.cats[type].filter(c => !c.hidden).map(c =>
 // ── 記一筆：📷 拍收據、✍ 一句話（有金鑰才出現）──────────────
 async function _aiLdInit(){
   const box = document.getElementById('ai-ld'); if(!box || !await aiHasKey()) return;
+  document.getElementById('ld-memotr')?.removeAttribute('hidden');
   box.innerHTML = `<div class="ai-bar"><input id="ai-line" placeholder="一句話記帳，例：昨天午餐120現金" enterkeyhint="go" onkeydown="event.key==='Enter'&&_aiLine()">
     <button onclick="_aiLine()" aria-label="AI 填入">✨</button>
     <label aria-label="拍收據">📷<input type="file" accept="image/*" capture="environment" hidden onchange="_aiScan(this)"></label>
@@ -37,8 +41,7 @@ async function _aiReceipt(f, type){
     '\n分類從這些 id 選一個最合適的：' + _aiCatList(cfg, tp) +
     '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。' +
     '\nitems：收據上的每個品項（qty 數量；price 這個品項的小計），折扣、稅、服務費也各列一行（折扣 price 寫負數）；看不清楚或沒有明細就空陣列，不要猜。' +
-    '\nitems 的 name：中文收據照寫。外文收據寫成「繁體中文翻譯（收據原文）」，翻譯要準確、用台灣慣用說法（例：ツナマヨおにぎり → 鮪魚美乃滋飯糰、Iced Americano → 冰美式咖啡、値引 → 折扣、消費税 → 消費稅）；' +
-    '收據上的縮寫、簡稱先依店家類型判斷完整品名再翻；品牌、店名、專有名詞用台灣通用譯名，沒有就保留原文；尺寸、口味、數量單位照實翻出。真的無法確定意思的，照原文寫並在後面加（?），不要亂翻。' }, aiPic(img.b64)], {
+    '\nitems 的 name：中文收據照寫。' + _AI_TR }, aiPic(img.b64)], {
     type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' },
       items:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ name:{ type:'STRING' }, qty:{ type:'NUMBER' }, price:{ type:'NUMBER' } }, required:['name', 'price'] } } },
     required:['name', 'amount', 'currency', 'date', 'cat', 'items'] });
@@ -185,6 +188,61 @@ async function _aiLnScan(inp, id){
   }catch(err){ toast(err.message || String(err), 3500); }
 }
 
+// ── v5.1.5 外文明細翻成中文：已記的帳不用重拍（單筆在明細下按、全部在 AI 設定裡整理，都先給你看才改）──
+const _aiMemoName = l => l.split('　')[0].replace(/ ×\d+(\.\d+)?$/, '').trim();   // 明細一行「品名 ×數量　小計」→ 品名
+// 括號前沒有中文、又有日韓泰文或英文字的才翻（已經是「中文（原文）」的不動；「原文（中文）」的會改成中文在前）
+const _aiNeedTr = n => /[\u3040-\u30ff\uac00-\ud7af\u0e00-\u0e7f]|[A-Za-z]{2,}/.test(n) && !/[\u4e00-\u9fff]/.test(n.split('（')[0]);
+async function _aiTrNames(names){
+  const r = await aiCall([{ text:'以下是記帳明細裡的收據品項名稱，一行一個。逐一翻成繁體中文。' + _AI_TR +
+    '\n已經寫成「原文（中文）」的，改成「中文（原文）」，並檢查括號裡的翻譯是否準確。from 照抄原本那一行。\n' + names.join('\n') }],
+    { type:'ARRAY', items:{ type:'OBJECT', properties:{ from:{ type:'STRING' }, to:{ type:'STRING' } }, required:['from', 'to'] } });
+  const set = new Set(names), m = {};
+  for(const x of Array.isArray(r) ? r : []) if(set.has(x.from) && x.to && x.to.trim() !== x.from) m[x.from] = x.to.trim().slice(0, 100);
+  return m;
+}
+const _aiMemoTr = (memo, m) => memo.split('\n').map(l => { const n = _aiMemoName(l); return m[n] && l.startsWith(n) ? m[n] + l.slice(n.length) : l; }).join('\n');
+async function _aiMemoOne(btn){
+  const ta = document.getElementById('ld-memo'), names = ta ? [...new Set(ta.value.split('\n').map(_aiMemoName).filter(_aiNeedTr))] : [];
+  if(!names.length){ toast('明細裡沒有要翻譯的外文'); return; }
+  try{
+    aiBusy(btn, true, '⏳ 翻譯中…');
+    const v = _aiMemoTr(ta.value, await _aiTrNames(names));
+    if(v === ta.value) toast('AI 沒有找到要改的'); else { ta.value = v; toast('已翻好，確認後按儲存', 3000); }
+  }catch(e){ toast(e.message || String(e), 3500); }
+  finally{ aiBusy(btn, false, '🌐 外文翻成中文'); }
+}
+async function _aiMemoAll(){
+  const rows = [];
+  for(const row of await da('settings')) if(/^ledger_\d{4}-\d{2}$/.test(row.key) && Array.isArray(row.value))
+    for(const t of row.value) if(t.memo && t.memo.split('\n').some(l => _aiNeedTr(_aiMemoName(l)))) rows.push(t);
+  if(!rows.length){ toast('沒有要翻譯的外文明細 ✓'); return; }
+  const names = [...new Set(rows.flatMap(t => t.memo.split('\n').map(_aiMemoName).filter(_aiNeedTr)))].slice(0, 300);
+  toast('AI 翻譯 ' + names.length + ' 個品項中…', 5000);
+  let m; try{ m = await _aiTrNames(names); }catch(e){ toast(e.message || String(e), 3500); return; }
+  const L = rows.map(t => ({ t, memo:_aiMemoTr(t.memo, m).slice(0, 2000) })).filter(x => x.memo !== x.t.memo);
+  if(!L.length){ toast('AI 沒有找到要改的'); return; }
+  const sh = _ldSheet('ld-memotr', '🌐 外文明細翻成中文', `<div class="gc-dim">共 ${L.length} 筆，勾選的才會改；只改明細的品名，金額、日期、名稱都不動。${names.length >= 300 ? '一次最多翻 300 個品項，套用後再按一次翻其餘的。' : ''}</div>
+    ${L.map((x, i) => `<label class="ld-row ai-tidy"><input type="checkbox" checked data-i="${i}">
+      <span class="ld-tx"><b>${x.t.date.slice(5).replace('-', '/')} ${esc(x.t.note || '')}</b><small style="white-space:pre-line">${esc(x.memo)}</small></span></label>`).join('')}
+    <div class="plan-ed-actions"><button class="plan-ed-save" onclick="_aiMemoApply()">套用</button></div>`);
+  sh._L = L;
+}
+async function _aiMemoApply(){
+  const sh = document.getElementById('ld-memotr'); if(!sh) return;
+  const pick = new Map();
+  sh.querySelectorAll('input[data-i]:checked').forEach(b => { const x = sh._L[b.dataset.i]; pick.set(x.t.id, x); });
+  if(!pick.size){ toast('沒有勾選'); return; }
+  let n = 0;
+  for(const row of await da('settings')){
+    if(!/^ledger_\d{4}-\d{2}$/.test(row.key) || !Array.isArray(row.value)) continue;
+    let hit = 0;
+    const L = row.value.map(t => { const x = pick.get(t.id); return x && t.memo === x.t.memo ? (hit++, { ...t, memo:x.memo }) : t; });   // 這段時間你改過的那筆不動
+    if(hit){ await _ldSaveMonth(row.key.slice(7), L); n += hit; }
+  }
+  sh.remove(); document.getElementById('ai-set')?.remove();
+  toast('已改 ' + n + ' 筆 ✓'); renderLedger();
+}
+
 // ── 統計頁：🤖 AI 月摘要（只送合計和最大幾筆，不送每一筆）────────────
 async function _aiSumBtn(){
   const el = document.getElementById('ai-sum'); if(!el || !await aiHasKey()) return;
@@ -222,6 +280,8 @@ async function ledgerAI(){
       <span class="ld-tx"><b>保留收據照片</b><small>拍收據記的帳，照片存在這支手機（不進雲端備份），之後點那筆帳可以看</small></span></label>
     <div class="ld-row" onclick="_aiTidy()"><span class="ld-ic">🧹</span>
       <span class="ld-tx"><b>整理已記的名稱</b><small>同一家店寫法不同的，統一成一種（勾選的才改）</small></span><span class="ld-go">›</span></div>
+    <div class="ld-row" onclick="_aiMemoAll()"><span class="ld-ic">🌐</span>
+      <span class="ld-tx"><b>外文明細翻成中文</b><small>之前拍收據記的外文品項，改成「中文（原文）」（勾選的才改）</small></span><span class="ld-go">›</span></div>
     <div class="gc-dim">拍收據、一句話記帳時，為了讓寫法一致，會一併送出已記過的店名（不送金額）。</div>`);
 }
 async function _aiTidy(){
