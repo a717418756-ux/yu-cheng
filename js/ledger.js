@@ -283,6 +283,7 @@ async function _ldEditor(t, preset){
     <details class="ld-memo" id="ld-memod"${def.memo ? ' open' : ''}><summary>📝 明細／詳細備註</summary>
       <textarea id="ld-memo" class="plan-ed-input" rows="4" maxlength="2000" placeholder="例如：拉麵 ×2　560&#10;可樂　60&#10;或任何想記下的細節（拍收據會自動填品項）">${esc(def.memo || '')}</textarea>
       <button type="button" class="spl-link-btn" id="ld-memotr" hidden onclick="_aiMemoOne(this)">🌐 外文翻成中文</button></details>
+    ${!isNew && !t.sp && t.type !== 'tr' ? '<div id="ai-ld"></div>' : ''}
     <div id="ld-ph" class="ld-ph"></div>
     ${isNew || !t.sp ? '<div id="ld-spbtn"></div>' : ''}
     <div class="plan-ed-actions">
@@ -292,8 +293,7 @@ async function _ldEditor(t, preset){
   ov._t = t; ov._type = def.type; ov._cat = def.cat; ov._ev = ev0; ov._evTouched = !!(preset && preset.ev);
   _ldRenderCats(); _ldCur(def.fx && def.fx.r);
   _ldFav(isNew);
-  if(isNew && typeof _aiLdInit === 'function') _aiLdInit();               // 🤖 拍收據、一句話記帳（ledgerai.js）
-  else if(typeof aiHasKey === 'function') aiHasKey().then(k => k && document.getElementById('ld-memotr')?.removeAttribute('hidden'));   // 舊帳也能把外文明細翻成中文
+  if(typeof _aiLdInit === 'function') _aiLdInit();                       // 🤖 拍收據、一句話記帳；已記的帳：補拍收據、外文明細翻成中文（ledgerai.js）
   if(!isNew && /^\s*（金額為 [A-Z]{3}）/.test(def.memo || '')) _ldMemoCur(def.memo, def.fx).then(v => { const ta = document.getElementById('ld-memo'); if(ta && ta.value === def.memo) ta.value = v; });   // 舊的外幣明細打開就標好 ¥、NT$（按儲存才存）
   ov._ph = ov._ph0 = isNew ? '' : await getSetting('ld_ph_' + t.id, ''); _ldPhR();
   if(typeof _evEdBox === 'function') _evEdBox();

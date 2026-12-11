@@ -25,8 +25,13 @@ const _aiCatList = (cfg, type) => cfg.cats[type].filter(c => !c.hidden).map(c =>
 
 // ── 記一筆：📷 拍收據、✍ 一句話（有金鑰才出現）──────────────
 async function _aiLdInit(){
-  const box = document.getElementById('ai-ld'); if(!box || !await aiHasKey()) return;
+  const box = document.getElementById('ai-ld'); if(!await aiHasKey()) return;
   document.getElementById('ld-memotr')?.removeAttribute('hidden');
+  if(!box) return;
+  const ov = document.getElementById('ld-ed');
+  // 已記的帳（例如刷卡通知記的）：補拍收據，只補名稱、分類、明細、照片，金額日期照原本的
+  if(ov && ov._t){ box.innerHTML = `<div class="ai-bar rc"><label>📷 補拍收據<input type="file" accept="image/*" capture="environment" hidden onchange="_aiScan(this)"></label>
+    <label>🖼 從相簿選收據<input type="file" accept="image/*" hidden onchange="_aiScan(this)"></label></div>`; return; }
   box.innerHTML = `<div class="ai-bar"><input id="ai-line" placeholder="一句話記帳，例：昨天午餐120現金" enterkeyhint="go" onkeydown="event.key==='Enter'&&_aiLine()">
     <button onclick="_aiLine()" aria-label="AI 填入">✨</button>
     <label aria-label="拍收據">📷<input type="file" accept="image/*" capture="environment" hidden onchange="_aiScan(this)"></label>
@@ -76,18 +81,34 @@ async function _aiFill(r){
 async function _aiScan(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
   const ov = document.getElementById('ld-ed'); if(!f || !ov) return;
-  const lbl = inp.parentElement, mb = document.getElementById('ai-match');
+  const lbl = inp.parentElement, mb = document.getElementById('ai-match'), lt = lbl.firstChild.textContent;
   if(mb) mb.innerHTML = '';
   try{
-    lbl.firstChild.textContent = '⏳';
-    const r = await _aiReceipt(f, 'out');
+    lbl.firstChild.textContent = lt.length > 2 ? '⏳ 辨識中…' : '⏳';
+    const r = await _aiReceipt(f, ov._t ? ov._type : 'out');
     if(!document.getElementById('ld-ed')) return;
+    if(ov._t) return _aiScanOld(ov, r);
     if(!r.currency) toast('幣別不在清單裡，請自己選幣別', 3500);
     await _aiFill(Object.assign({}, r, { currency:r.currency || document.getElementById('ld-cur').value }));
     if(r.ph){ ov._ph = r.ph; _ldPhR(); }
     if(!_aiMatch(r)) toast('已填好，請確認後按儲存', 3000);
   }catch(e){ toast(e.message || String(e), 3500); }
-  finally{ lbl.firstChild.textContent = '📷'; }
+  finally{ lbl.firstChild.textContent = lt; }
+}
+// 已記的帳補收據：金額、幣別、日期不動（刷卡、通知記的才是實際扣款）；名稱空的才補名稱和分類；明細空的才填
+//   台幣記的帳、收據是外幣：明細每行台幣用「這筆台幣 ÷ 收據總額」的實際匯率換算，加起來就是刷卡金額
+async function _aiScanOld(ov, r){
+  const $ = id => document.getElementById(id), note = $('ld-note'), mm = $('ld-memo'), got = [];
+  if(r.name && !note.value.trim()){ note.value = r.name; got.push('名稱');
+    if(r.cat && r.cat !== ov._cat){ ov._cat = r.cat; ov._catPicked = true; _ldRenderCats(); got.push('分類'); } }
+  if(r.memo && !mm.value.trim()){
+    const amt = _ldEval($('ld-amt').value), cur = $('ld-cur').value, fx = cur !== 'TWD' ? (_ldFxR() ? { c:cur, r:_ldFxR() } : null)
+      : r.currency && r.currency !== 'TWD' && amt > 0 ? { c:r.currency, r:amt / r.amount } : null;
+    mm.value = await _ldMemoCur(r.memo, fx); $('ld-memod').open = true; got.push('明細');
+  }
+  if(r.ph){ ov._ph = r.ph; _ldPhR(); got.push('照片'); }
+  const cur = $('ld-cur').value, amt = _ldEval($('ld-amt').value), diff = (r.currency || cur) === cur && Math.abs(r.amount - amt) >= 1;
+  toast((got.length ? '已補上' + got.join('、') : '名稱、明細已經有了，沒有改') + (diff ? `；收據 ${_ldMoney(r.amount)} 和這筆 ${_ldMoney(amt)} 不一樣，金額沒改，請確認` : '') + '，確認後按儲存', 4500);
 }
 // ✍ 一句話記帳：一筆就填表單；好幾筆就列出來勾選後一起記
 async function _aiLine(){
