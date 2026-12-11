@@ -396,6 +396,15 @@ async function _rScope(s){
     (!sc.src ? '<div class="mem-prog">題庫還沒有' + esc(sc.name) + '的歷屆題，以下是其他考試考過、屬於這個範圍的題目。</div>' : '') +
     '<div class="mem-tools"><button class="btn bp" data-act="scopeall" style="flex:1">▶ 範圍內練習（' + total.length + ' 題' + (_cur.n && total.length > _cur.n ? '，每次隨機 ' + _cur.n + ' 題' : '') + '）</button></div>' + _nChips();
   const max = Math.max(1, ...[...per.values()].map(p => p.own.length + p.rel.length));
+  // 只看單一考試歷屆題時：每部法律最近 8 個年度的題數，近 3 年平均比之前多 1.5 倍以上標 ↑、少一半以下標 ↓
+  const yrs = _cur.scopeOwn && sc.src ? [...new Set(pool.map(q => String(q.year)))].sort((a, b) => a - b).slice(-8) : [];
+  const trend = list => {
+    if(yrs.length < 4) return '';
+    const c = yrs.map(y => list.filter(q => String(q.year) === y).length);
+    const avg = a => a.reduce((s, v) => s + v, 0) / a.length, r = avg(c.slice(-3)), o = avg(c.slice(0, -3));
+    const tag = r >= 1 && r >= o * 1.5 ? ' <b style="color:var(--red)">↑ 近年加重</b>' : o >= 1 && r <= o / 2 ? ' ↓ 近年減少' : '';
+    return '<div class="pr-meta">逐年：' + yrs.map((y, i) => y + ' ' + c[i]).join('・') + tag + '</div>';
+  };
   h += '<div class="card">' + sc.laws.map(l => {
     const p = per.get(l), list = withRel ? [...p.own, ...p.rel] : p.own;
     list.forEach(q => { p.by[q.exam] = (p.by[q.exam]||0) + 1; });
@@ -405,7 +414,7 @@ async function _rScope(s){
     const by = Object.entries(p.by).sort((a, b) => b[1] - a[1]).map(([k, v]) => esc(k) + ' ' + v).join('・');
     return '<div class="pr-row"><div class="pr-main"><div class="pr-title">' + esc(l) + '</div>' +
       '<div class="pr-bar"><div class="pr-bar-t" style="margin:0"><i style="width:' + (100*p.own.length/max) + '%"></i><i class="r" style="width:' + (100*p.rel.length/max) + '%"></i></div></div>' +
-      '<div class="pr-meta">本法 ' + p.own.length + ' 題・相關命令 ' + p.rel.length + ' 題' + (by ? '（' + by + '）' : '') + '</div>' +
+      '<div class="pr-meta">本法 ' + p.own.length + ' 題・相關命令 ' + p.rel.length + ' 題' + (by ? '（' + by + '）' : '') + '</div>' + trend(list) +
       '<div class="pr-meta">' + prog + '</div>' +
       '<div class="pr-acts">' + (list.length ? '<button class="go" data-scopelaw="' + esc(l) + '">▶ 練習 ' + list.length + ' 題</button>' : '<span class="pr-meta">題庫裡沒有這部法律的題目</span>') + '</div>' +
     '</div></div>';
