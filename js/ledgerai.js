@@ -204,10 +204,16 @@ async function _aiTrNames(names){
 const _aiMemoTr = (memo, m) => memo.split('\n').map(l => { const n = _aiMemoName(l); return m[n] && l.startsWith(n) ? m[n] + l.slice(n.length) : l; }).join('\n');
 async function _aiMemoOne(btn){
   const ta = document.getElementById('ld-memo'), names = ta ? [...new Set(ta.value.split('\n').map(_aiMemoName).filter(_aiNeedTr))] : [];
-  if(!names.length){ toast('明細裡沒有要翻譯的外文'); return; }
+  const c = document.getElementById('ld-cur')?.value, r = _ldFxR(), fx = c !== 'TWD' && r ? { c, r } : null;
+  if(!names.length){   // 品名都是中文了：只標外幣金額
+    const v = ta ? await _ldMemoCur(ta.value, fx) : '';
+    if(ta && v !== ta.value){ ta.value = v; toast('已標好金額，確認後按儲存', 3000); }
+    else toast(/^\s*（金額為 [A-Z]{3}）/.test(ta?.value || '') ? '查不到匯率，連上網路再按一次' : '明細裡沒有要翻譯的外文');
+    return;
+  }
   try{
     aiBusy(btn, true, '⏳ 翻譯中…');
-    const c = document.getElementById('ld-cur')?.value, r = _ldFxR(), v = await _ldMemoCur(_aiMemoTr(ta.value, await _aiTrNames(names)), c !== 'TWD' && r ? { c, r } : null);   // 外幣金額一起標好
+    const v = await _ldMemoCur(_aiMemoTr(ta.value, await _aiTrNames(names)), fx);   // 外幣金額一起標好
     if(v === ta.value) toast('AI 沒有找到要改的'); else { ta.value = v; toast('已翻好，確認後按儲存', 3000); }
   }catch(e){ toast(e.message || String(e), 3500); }
   finally{ aiBusy(btn, false, '🌐 外文翻成中文'); }

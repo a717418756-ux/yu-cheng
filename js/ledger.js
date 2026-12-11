@@ -294,6 +294,7 @@ async function _ldEditor(t, preset){
   _ldFav(isNew);
   if(isNew && typeof _aiLdInit === 'function') _aiLdInit();               // 🤖 拍收據、一句話記帳（ledgerai.js）
   else if(typeof aiHasKey === 'function') aiHasKey().then(k => k && document.getElementById('ld-memotr')?.removeAttribute('hidden'));   // 舊帳也能把外文明細翻成中文
+  if(!isNew && /^\s*（金額為 [A-Z]{3}）/.test(def.memo || '')) _ldMemoCur(def.memo, def.fx).then(v => { const ta = document.getElementById('ld-memo'); if(ta && ta.value === def.memo) ta.value = v; });   // 舊的外幣明細打開就標好 ¥、NT$（按儲存才存）
   ov._ph = ov._ph0 = isNew ? '' : await getSetting('ld_ph_' + t.id, ''); _ldPhR();
   if(typeof _evEdBox === 'function') _evEdBox();
   if(typeof _spLdBtn === 'function') _spLdBtn();                         // ✈️ 這筆要跟朋友分（已記的也可以移過去）
