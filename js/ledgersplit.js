@@ -282,15 +282,16 @@ function _spRow(t, cfg, e){
 }
 
 // ── 新增／編輯支出 ─────────────────────────────────────────
-// pre：從記帳「這筆要跟朋友分」帶過來的 { amount, title, cat, date, acc }（記帳是台幣）
+// pre：從記帳「這筆要跟朋友分」帶過來的 { amount, cur, fxr(1 外幣＝幾台幣), title, cat, date, acc, tx(已記的那筆), memo }
 async function spExp(tid, eid, pre){
   const t = _spT(tid); if(!t) return;
   const old = eid ? t.exps.find(x => x.id === eid) : null;
-  const cur = old ? old.cur : pre ? 'TWD' : (t.lastCur || t.base);
+  const cur = old ? old.cur : pre ? pre.cur || 'TWD' : (t.lastCur || t.base);
   const e = old ? JSON.parse(JSON.stringify(old))
     : { kind:'exp', date:today(), title:'', amount:'', cur, rate:cur === t.base ? 1 : (t.rates[cur] || (cur === 'TWD' && t.twd ? +(1 / t.twd).toPrecision(5) : '')), cat:'', payer:t.me, payers:null, mode:'eq',
         parts:Object.fromEntries(t.members.map(m => [m.id, 1])) };
-  if(pre && !old){ e.amount = pre.amount; e.title = pre.title || ''; if(pre.cat) e.cat = pre.cat; if(pre.date) e.date = pre.date; }
+  if(pre && !old){ e.amount = pre.amount; e.title = pre.title || ''; if(pre.cat) e.cat = pre.cat; if(pre.date) e.date = pre.date;
+    if(!e.rate && pre.fxr > 0){ const k = t.base === 'TWD' ? 1 : +t.twd; if(k > 0) e.rate = +(pre.fxr / k).toPrecision(5); } }   // 記帳那筆的匯率帶過來
   const curs = [t.base, ...Object.keys(t.rates).filter(k => k !== t.base), ..._SP_CUR.map(x => x[0]).filter(k => k !== t.base && !(k in t.rates))];
   if(!curs.includes(e.cur)) curs.push(e.cur);
   const ov = _ldSheet('sp-ed', old ? '編輯支出' : '新增支出', `
@@ -503,6 +504,13 @@ async function _spExpSave(){
   if(ov._ph !== ov._ph0) await (ov._ph ? setSetting('sp_ph_' + out.id, ov._ph) : dd('settings', 'sp_ph_' + out.id).catch(() => {}));
   await _spSave();
   if(typeof _shSoon === 'function') _shSoon(t.id);
+  // 從已記的帳移過來：那筆改成這次分帳「我分攤的部分」（id、明細、照片、活動都留著，金額由分帳更新，不會重複）
+  const px = ov._pre && ov._pre.tx;
+  if(px && t.auto){
+    const mk = px.date.slice(0, 7), L = await _ldMonth(mk), x = L.find(y => y.id === px.id);
+    if(x && !x.sp){ const mm = _ldMemoFx(ov._pre.memo, x.fx); if(mm) x.memo = mm; else delete x.memo; x.sp = t.id + ':' + out.id; await _ldSaveMonth(mk, L); }
+    ov._pre.tx = null;
+  }
   ov.remove();
   toast((i >= 0 ? '已更新 ' : '已記下 ') + _spFmtA(out.amount, out.cur));
   spTrip(t.id, 'list');
@@ -804,19 +812,22 @@ function _spOpenFromLd(tid, eid){
 async function _spLdBtn(){
   const box = document.getElementById('ld-spbtn'), ov = document.getElementById('ld-ed'); if(!box || !ov) return;
   const L = await _spLoad();
-  box.innerHTML = L.length && ov._type === 'out' ? `<button class="spl-ldbtn" onclick="_spFromLd()">✈️ 這筆要跟朋友分</button>` : '';
+  box.innerHTML = ov._type === 'out' && (L.length || !ov._t) ? `<button class="spl-ldbtn" onclick="_spFromLd()">✈️ 這筆要跟朋友分</button>` : '';
 }
 async function _spFromLd(){
   const ov = document.getElementById('ld-ed'); if(!ov) return;
   const amount = _ldEval(document.getElementById('ld-amt').value);
   if(!(amount > 0)){ toast('先輸入金額'); return; }
-  const pre = { amount, title:document.getElementById('ld-note').value.trim(), cat:ov._cat, date:document.getElementById('ld-date').value || today(), acc:document.getElementById('ld-acc').value };
+  const cur = document.getElementById('ld-cur').value, fxr = cur === 'TWD' ? 0 : _ldFxR();
+  const pre = { amount, cur, fxr, title:document.getElementById('ld-note').value.trim(), cat:ov._cat, date:document.getElementById('ld-date').value || today(), acc:document.getElementById('ld-acc').value,
+    tx:ov._t && !ov._t.sp ? { date:ov._t.date, id:ov._t.id } : null, memo:(document.getElementById('ld-memo')?.value || '').trim() };
   const L = (await _spLoad()).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  if(!L.length){ ov.remove(); toast('先建一個分帳群組（例如這趟旅行、室友），再回來按這筆', 4000); return ledgerSplit(); }
   const go = async tid => {
     document.getElementById('sp-pick')?.remove();
     // 這個分帳沒連動記帳：這筆只會在分帳裡，先問要不要開（不然記帳這邊等於沒記）
     const t = _spT(tid);
-    if(t && !t.auto && await askConfirm('這個分帳還沒連動記帳', `開了之後，「${t.name}」裡分到你的金額會自動記進記帳（你先付的也會從帳戶扣）。不開，這筆就只記在分帳裡。`, '開啟連動', '只記在分帳', 'primary')){
+    if(t && !t.auto && await askConfirm('這個分帳還沒連動記帳', `開了之後，「${t.name}」裡分到你的金額會自動記進記帳（你先付的也會從帳戶扣）${pre.tx ? '，這筆會改成你分攤的部分' : ''}。不開，這筆就只記在分帳裡${pre.tx ? '，記帳這筆照原本的不動' : ''}。`, '開啟連動', '只記在分帳', 'primary')){
       t.auto = true; if(t.flow == null) t.flow = true; if(!t.acc) t.acc = pre.acc;
       if(t.base !== 'TWD' && !(+t.twd > 0)){ const x = await fxRate(t.base, 'TWD'); if(x) t.twd = x.r; }   // 外幣群組要有換台幣的匯率
       await _spSave();

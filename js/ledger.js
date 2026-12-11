@@ -67,6 +67,16 @@ async function fxRate(from, to){
   return v > 0 ? { r:+v.toPrecision(5), d:c.d } : null;
 }
 const _ldCurs = () => typeof _SP_CUR !== 'undefined' ? _SP_CUR.map(c => c[0]) : ['TWD'];
+// 外幣明細（拍收據的「（金額為 JPY）」）：每行金額標成「¥437（NT$90）」，台幣照這筆的匯率；改了匯率再存會重算
+function _ldMemoFx(memo, fx){
+  if(!memo || !fx || !(fx.r > 0) || typeof _spCur !== 'function') return memo;
+  const sym = _spCur(fx.c)[2], hd = '（金額為 ' + fx.c + '）';
+  let on = false;
+  const L = memo.split('\n').filter(l => l.trim() === hd ? (on = true, false) : true);
+  if(!on && !L.some(l => l.includes('　' + sym) && l.includes('（NT$'))) return memo;
+  const re = new RegExp('　(-?)(?:' + sym.replace(/[$.*+?()[\]{}|\\^]/g, '\\$&') + ')?(\\d[\\d,]*(?:\\.\\d+)?)(?:（-?NT\\$[\\d,.]+）)?$');
+  return L.map(l => l.replace(re, (x, s, n) => { const v = +n.replace(/,/g, ''); return '　' + s + _spFmtA(v, fx.c) + '（' + s + 'NT$' + _ldMoney(Math.round(v * fx.r)) + '）'; })).join('\n');
+}
 const _ldFxTxt = fx => typeof _spFmtA === 'function' ? _spFmtA(fx.a, fx.c) : fx.c + ' ' + fx.a;
 
 // 固定收支：到了那天自動記一筆（漏開 App 的月份也補上）
@@ -266,7 +276,7 @@ async function _ldEditor(t, preset){
       <textarea id="ld-memo" class="plan-ed-input" rows="4" maxlength="2000" placeholder="例如：拉麵 ×2　560&#10;可樂　60&#10;或任何想記下的細節（拍收據會自動填品項）">${esc(def.memo || '')}</textarea>
       <button type="button" class="spl-link-btn" id="ld-memotr" hidden onclick="_aiMemoOne(this)">🌐 外文翻成中文</button></details>
     <div id="ld-ph" class="ld-ph"></div>
-    ${isNew ? '<div id="ld-spbtn"></div>' : ''}
+    ${isNew || !t.sp ? '<div id="ld-spbtn"></div>' : ''}
     <div class="plan-ed-actions">
       ${!isNew ? `<button class="plan-ed-del" onclick="_ldDelete('${t.date}','${t.id}')">刪除</button>` : `<button class="plan-ed-del ld-again" onclick="_ldSave(true)">存了再記</button>`}
       <button class="plan-ed-save" onclick="_ldSave(false)">儲存</button>
@@ -278,7 +288,7 @@ async function _ldEditor(t, preset){
   else if(typeof aiHasKey === 'function') aiHasKey().then(k => k && document.getElementById('ld-memotr')?.removeAttribute('hidden'));   // 舊帳也能把外文明細翻成中文
   ov._ph = ov._ph0 = isNew ? '' : await getSetting('ld_ph_' + t.id, ''); _ldPhR();
   if(typeof _evEdBox === 'function') _evEdBox();
-  if(isNew && typeof _spLdBtn === 'function') _spLdBtn();                 // ✈️ 這筆要跟朋友分
+  if(typeof _spLdBtn === 'function') _spLdBtn();                         // ✈️ 這筆要跟朋友分（已記的也可以移過去）
   if(!isNew && t.sp && typeof _spLdNote === 'function') _spLdNote(t.sp).then(h => { const b = document.getElementById('ld-spnote'); if(b) b.innerHTML = h; });
   if(isNew) setTimeout(() => document.getElementById('ld-amt')?.focus(), 80);
 }
@@ -398,7 +408,7 @@ async function _ldSave(again){
   if(type !== 'tr' && !cat){ const cfg = await _ldCfg(); cat = (cfg.cats[type].find(c => !c.hidden) || {}).id || ''; }
   const t = { ...(old || {}), id:old ? old.id : 't' + Date.now(), date, type, amount, cat, acc, acc2, note, at:old ? old.at : Date.now() };
   if(type !== 'tr' && ov._ev) t.ev = ov._ev; else delete t.ev;
-  const memo = (document.getElementById('ld-memo')?.value || '').trim().slice(0, 2000); if(memo) t.memo = memo; else delete t.memo;
+  const memo = _ldMemoFx((document.getElementById('ld-memo')?.value || '').trim(), fx).slice(0, 2000); if(memo) t.memo = memo; else delete t.memo;
   if(fx) t.fx = fx; else delete t.fx;
   if(old && old.date.slice(0,7) !== date.slice(0,7)){
     const L = await _ldMonth(old.date.slice(0,7)); await _ldSaveMonth(old.date.slice(0,7), L.filter(x => x.id !== old.id));
