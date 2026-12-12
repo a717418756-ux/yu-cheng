@@ -2977,7 +2977,7 @@ async function applyExamFixes(quiet){  try{
     // 用開頭一段比對是否已附加過（備份檔由工具套用時，結尾的核對日期寫法略有不同）
     if(!noteDone && f.noteAdd && !(n.note||'').includes(f.noteAdd.slice(0, 24)) && n.note !== f.noteNew){
       n.note = (n.note ? n.note + '\n' : '') + f.noteAdd; changed = true;
-      if(!f.answer && !f.alt && !f.free) lines.push(tag + (f.noteAdd.startsWith('【解題補充') ? '補完整解題' : '補官方說明'));
+      if(!f.answer && !f.alt && !f.free) lines.push(tag + (f.noteAdd.startsWith('【解題補充') ? '補完整解題' : f.noteAdd.startsWith('【修法註記') ? '補修法註記' : '補官方說明'));
     }
     if(f.addLaws){
       const have = new Set((n.relatedLaws || []).map(l => typeof l === 'string' ? l : (l?.ref || '')));
