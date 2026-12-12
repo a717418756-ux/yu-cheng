@@ -173,23 +173,47 @@ async function _amendMap(){
       if(l && l.lawName && l.amendDate && !map.has(l.lawName)){ const y = _rocYear(l.amendDate); if(y) map.set(l.lawName, { y, d:l.amendDate }); }
     });
   }catch(e){}
+  // v5.1.12 逐條沿革（全國法規資料庫：每次修正動了哪幾條）＋已逐條核對過的題目；有沿革的法規比到條，沒有的照舊比整部修正年度
+  try{ const r = await fetch('data/law_history.json'); if(r.ok) map.hist = await r.json(); }catch(e){}
   _amend = map; _amendAt = Date.now();
   return map;
 }
 const _qYear = q => { const y = parseInt(q.year, 10); return !y ? 0 : y > 1911 ? y - 1911 : y; };
+const _artNo = a => { const m = /^(\d+)(?:-(\d+))?$/.exec(a || ''); return m ? m[1] * 1000 + (+m[2] || 0) : 0; };
 function _amendHits(q, map){
   const y = _qYear(q); if(!y) return [];
-  return _lawsOfQ(q).map(l => ({ l, a:map.get(l) })).filter(x => x.a && x.a.y > y);
+  const H = map.hist?.laws || {}, arts = {};
+  for(const r of q.relatedLaws || []){
+    const [n, a] = String(typeof r === 'string' ? r : r?.ref || '').split('§'), k = _artNo(a);
+    if(H[n] && k) (arts[n] ||= []).push(k);
+  }
+  const out = [];
+  for(const l of _lawsOfQ(q)){
+    const n = Object.keys(arts).find(x => _lawOf(x) === l);
+    if(!n){ const a = map.get(l); if(a && a.y > y) out.push({ l, a }); continue; }
+    const ev = H[n].filter(e => e[0] > y && (e[1] === '全文' || arts[n].some(k => e[2].includes(k))));
+    if(!ev.length) continue;
+    const fmt = k => '§' + Math.floor(k / 1000) + (k % 1000 ? '-' + k % 1000 : '');
+    const by = {};   // 條號 → 修正年度（全文修正記在「全文」）：§185-3 111、112、115 年修正
+    for(const e of ev) for(const k of e[1] === '全文' ? ['全文'] : arts[n].filter(k => e[2].includes(k)).map(fmt)) (by[k] ||= new Set()).add(e[0]);
+    const g = {};
+    for(const k in by){ const ys = [...by[k]].sort((a, b) => a - b).join('、'); (g[ys] ||= []).push(k); }
+    out.push({ l, a:{ y:Math.max(...ev.map(e => e[0])), d:Object.entries(g).map(([ys, ks]) => ks.join('、') + ' ' + ys + ' 年修正').join('；') } });
+  }
+  return out;
 }
 async function showAmendNote(qu){  try{
   const el = document.getElementById('qamend');
   if(!el) return;
   el.style.display = 'none';
   if(!qu || !qu.relatedLaws || !qu.relatedLaws.length) return;
-  const hits = _amendHits(qu, await _amendMap());
+  const map = await _amendMap(), hits = _amendHits(qu, map);
   if(!hits.length) return;
-  el.innerHTML = '<b>📜 修法提醒</b>　' + hits.map(h => esc(h.l) + '（' + esc(h.a.d) + ' 修正）').join('、') +
-    '，晚於本題出題年度（' + esc(String(qu.year)) + ' 年）。答案是當年的官方答案，複習時請對照現行條文。';
+  const C = map.hist?.checked || {}, k = [qu.exam, qu.year, qu.subject, qu.num].join('|') + '|', ok = hits.every(h => C[k + h.l]) && C[k + hits[0].l];   // 每部修過的法規都核對過才算
+  el.innerHTML = '<b>📜 修法提醒</b>　' + hits.map(h => esc(h.l) + '（' + esc(h.a.d) + (/年/.test(h.a.d) && !/修正$|增訂$|刪除$/.test(h.a.d) ? ' 修正' : '') + '）').join('、') +
+    '，晚於本題出題年度（' + esc(String(qu.year)) + ' 年）。' +
+    (/【修法註記】/.test(qu.note || '') ? '影響已寫在解析最後的【修法註記】。' :
+     ok ? '已逐條核對（' + esc(ok) + '）：修法不影響本題答案。' : '答案是當年的官方答案，複習時請對照現行條文。');
   el.style.display = '';
   }catch(e){ logError('showAmendNote', e); }}
 let _amendPools = [];
@@ -197,20 +221,20 @@ async function _renderAmend(qs){
   const box = document.getElementById('amend-box');
   if(!box) return;
   const map = await _amendMap();
-  if(!map.size){
+  if(!map.size && !map.hist){
     box.innerHTML = '<div class="wk-empty">資料庫的法規還沒有填修正日期。到「資料庫」點進法規，在「編輯法規資訊」填上修正日期後，這裡會列出出題年度早於修法的考古題。</div>';
     return;
   }
   const by = {};
-  qs.forEach(q => _amendHits(q, map).forEach(h => { (by[h.l] || (by[h.l] = { a:h.a, qs:[] })).qs.push(q); }));
+  qs.forEach(q => _amendHits(q, map).forEach(h => { (by[h.l] || (by[h.l] = { a:map.get(h.l), qs:[] })).qs.push(q); }));
   const rows = Object.entries(by).sort((a, b) => b[1].qs.length - a[1].qs.length);
   if(!rows.length){ box.innerHTML = '<div class="wk-empty">目前沒有出題年度早於法規修正年度的考古題。</div>'; return; }
   _amendPools = rows.map(([l, d]) => ({ l, qs:d.qs }));
   box.innerHTML = rows.slice(0, 12).map(([l, d], i) =>
-    '<div class="am-row"><span class="am-name">' + esc(l) + '<i>' + esc(d.a.d) + ' 修正</i></span>' +
+    '<div class="am-row"><span class="am-name">' + esc(l) + '<i>' + (d.a ? esc(d.a.d) + ' 修正' : '引用條文出題後修過') + '</i></span>' +
     '<button class="btn bg" onclick="practiceAmend(' + i + ')">▶ ' + d.qs.length + ' 題</button></div>').join('') +
     (rows.length > 12 ? '<div class="wl-hint">另有 ' + (rows.length - 12) + ' 部法規未列出。</div>' : '') +
-    '<div class="wl-hint">列的是「出題年度早於法規修正年度」的考古題，不代表答案一定變了；作答後請對照現行條文。只比年度，同一年修正的不列。</div>';
+    '<div class="wl-hint">列的是出題後法規修過的考古題，不代表答案一定變了；作答後請對照現行條文。有逐條沿革的法規（刑法、刑訴、警察法規等 54 部）只列引用的那一條在出題後修過的，其他法規比整部修正年度；同一年修正的不列。</div>';
 }
 function practiceAmend(i){
   const p = _amendPools[i];

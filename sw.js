@@ -7,7 +7,7 @@
      - 從此部署後不需手動清快取
    ══════════════════════════════════════════════════════════════ */
 
-const APP_VERSION = '5.1.11';
+const APP_VERSION = '5.1.12';
 const CACHE_NAME  = `yc-cache-${APP_VERSION}`;
 const PAGES_CACHE = 'yc-pages-v1';   // SOP 原檔頁面圖：不跟版本走，更新 App 不清
 
@@ -90,6 +90,7 @@ const CORE_ASSETS = [
   './data/memory/deadline.min.json',
   './data/predict.json',
   './data/exam_fixes.json',
+  './data/law_history.json',
   './data/exam_research.json',
   './data/english_exam.json',
   './data/english_police.json',
