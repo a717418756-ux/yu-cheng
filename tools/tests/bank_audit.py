@@ -1,7 +1,8 @@
 # 題庫內容唯讀稽核：python -X utf8 tools/tests/bank_audit.py <exam_data.json> [輸出.md] [法規沿革.json]
 # 只讀不改。列出：答案不在選項、選項重複或空白、同考試同年同科同題號重複、題幹與選項完全相同的重複題、
 #   解析寫的正確選項與答案不一致、相關法條指到法規庫裡不存在的條號、各卷題號缺號、沒有解析的題目、
-#   申論題沒有參考答案、相關法條那一條在出題年以後修過但解析沒提修法（要給 law_history.py 產生的法規沿革檔）。
+#   申論題沒有參考答案、相關法條那一條在出題年以後修過但解析沒提修法（要給 law_history.py 產生的法規沿革檔；
+#   data/law_history.json 已逐條核對的不列）。
 import json, re, sys, collections
 src = sys.argv[1]; out = sys.argv[2] if len(sys.argv) > 2 else None; hist = sys.argv[3] if len(sys.argv) > 3 else None
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..')); from yc_backup_load import load as _yc_load  # 也讀壓縮過（gz1:）的備份
@@ -105,6 +106,10 @@ for q in Q:
 if hist:
     H = json.load(open(hist, encoding='utf-8'))
     _new = re.compile(r'修法|修正|修訂|增訂|新法|舊法|現行|現制|刪除|原條文|廢止')
+    # 2026-12-13：已逐條核對、修法不影響答案的（App 的 data/law_history.json checked：考試|年|科目|題號|法規）不再列，只計數
+    try: CK = json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', '..', 'data', 'law_history.json'), encoding='utf-8')).get('checked') or {}
+    except (OSError, ValueError): CK = {}
+    ck_n = 0
     for q in Q:
         try: y = int(q['year'])
         except (TypeError, ValueError): continue
@@ -113,10 +118,12 @@ if hist:
         for r in q.get('relatedLaws') or []:
             m = re.match(r'^(.+?)§(\d+)(?:-(\d+))?', (r.get('ref') or '') if isinstance(r, dict) else '')
             if not m or m.group(1) not in H: continue
+            if f"{q['exam']}|{q['year']}|{q['subject']}|{q['num']}|{m.group(1)}" in CK: ck_n += 1; continue
             n = int(m.group(2)) * 1000 + int(m.group(3) or 0)
             ev = [f'{e[0]}年{e[1]}' for e in H[m.group(1)] if e[0] > y and (e[1] == '全文' or n in e[2])]
             if ev: hits.append(f"{m.group(1)}§{m.group(2)}{'-' + m.group(3) if m.group(3) else ''}（{'、'.join(dict.fromkeys(ev))}）")
         if hits: R['相關法條在出題後修過、解析沒提修法'].append(f"{tag(q)}：{'、'.join(dict.fromkeys(hits))}")
+    if ck_n: print(f'（相關法條出題後修過、已逐條核對不影響答案：{ck_n} 條，未列入）')
 lines = [f'# 題庫內容稽核（唯讀）', '', f'來源：`{src}`，題目 {len(Q)} 題、法規條文 {len(LAWS)} 條。本報告只列出疑點，沒有改任何題目或答案。', '']
 for k, v in R.items():
     lines += [f'## {k}：{len(v)} 筆', ''] + [f'- {x}' for x in v[:200]] + ([f'- …其餘 {len(v) - 200} 筆略'] if len(v) > 200 else []) + ['']
