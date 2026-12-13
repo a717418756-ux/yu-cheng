@@ -7,7 +7,8 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), assert = r
 
 // 第一個參數可指定別的 settings.js（例如改版前的那份，確認這些測試真的抓得到原本的問題）
 const SRC = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', '..', 'js', 'settings.js'), 'utf8');
-const EXPOSE = ['_gzPack', '_readExamFile', '_archiveExam', '_restoreTable', '_restoreDir', '_backupDir', '_sameFile'];
+const EXPOSE = ['_gzPack', '_readExamFile', '_archiveExam', '_restoreTable', '_restoreDir', '_backupDir', '_sameFile',
+                '_backupPrefs', '_restorePrefs', '_backupExtras', '_restoreExtras'];   // v5.1.16
 const END = 'window.Settings = Settings;';
 assert.strictEqual(SRC.split(END).length, 2, '找不到 IIFE 結尾');
 const code = SRC.replace(END, END + '\nwindow.__T = {' + EXPOSE.join(',') + '};');
@@ -34,6 +35,9 @@ class Dir {
 
 // ── 記憶體資料庫 ──
 const DB = {};
+const FONTS = { broken:false, m:new Map() };
+FONTS.store = { getAll: () => ({ result:[...FONTS.m.values()] }), getAllKeys: () => ({ result:[...FONTS.m.keys()] }),
+                put: r => { FONTS.m.set(r.id, r); return {}; } };
 const tables = ['questions','laws','attempts','settings','countdowns','usageLogs','refbooks','learnmedia','englishMaterials',
                 'englishVocab','healthLogs','ebooks','leisuremedia','snapshots'];
 const sandbox = {
@@ -50,6 +54,8 @@ const sandbox = {
   _db: Object.assign({ transaction: async (...a) => a[a.length - 1](), tables: tables.map(name => ({ name })) },
                      Object.fromEntries(tables.map(t => [t, {}]))),
   logError: () => {}, toast: () => {}, esc: s => String(s), _cacheInvalidate: () => {},
+  // v5.1.16 閱讀器自訂字型資料庫（reader.js 的 _rdFontTx）替身：fn(store) 回傳 { result }
+  _rdFontTx: async (mode, fn) => { if(FONTS.broken) throw new Error('字型庫壞了'); return fn(FONTS.store)?.result; },
   art2n: () => 0, _lawBlob: () => '', askConfirm: async () => true, askInput: async () => '測試',
 };
 // Node 沒有 FileReader：補 readAsDataURL（_blobToBase64 用）
@@ -185,6 +191,49 @@ test('_restoreDir listRows：清單照舊版本；資料夾同編號是同一筆
   const got = Object.fromEntries(DB.refbooks.map(x => [x.id, [x.title, x.blob ? x.blob.size : 0]]));
   assert.deepStrictEqual(got, { 1: ['舊版名稱', 2], 2: ['舊版的第2本', 0], 3: ['後來刪掉的', 4] });
   assert.deepStrictEqual(plain(r.missing), ['舊版的第2本']);
+});
+
+// ── v5.1.16 偏好設定、收據照片、自訂字型 ──
+test('v5.1.16 偏好設定：只備份清單內的；還原只補這台沒有的，已設定的不蓋', async () => {
+  const ls = sandbox.localStorage; ls._m = { review_algo:'fixed', review_cap:'30', gemini_api_key:'x', yc_ink_pref:'{"c":"#000"}' };
+  const p = plain(T._backupPrefs());
+  assert.deepStrictEqual(p, { review_algo:'fixed', review_cap:'30', yc_ink_pref:'{"c":"#000"}' });   // 金鑰類不在清單
+  ls._m = { review_cap:'50' };
+  assert.strictEqual(T._restorePrefs({ ...p, cramOn:5, yt_sb:null }), 2);   // 非字串略過
+  assert.deepStrictEqual(ls._m, { review_cap:'50', review_algo:'fixed', yc_ink_pref:'{"c":"#000"}' });
+  assert.strictEqual(T._restorePrefs(undefined), 0);   // 舊備份沒有 localPrefs
+});
+test('v5.1.16 收據照片、字型：備份只放照片與字型；拿掉的字型檔清掉；還原補回、同 id 字型不蓋', async () => {
+  DB.settings = [{ key:'ld_ph_1', value:'data:a' }, { key:'sp_ph_2', value:'data:b' }, { key:'other', value:1 }];
+  FONTS.broken = false; FONTS.m = new Map([['f1', { id:'f1', name:'甲', at:1, blob:new File([new Uint8Array([1,2,3])], 'a.TTF') }]]);
+  const root = new Dir('root');
+  (await root.getDirectoryHandle('fonts', { create:true })).put('old.otf', 'x');
+  const r = await T._backupExtras(root);
+  assert.deepStrictEqual([r.ph, r.fonts, r.err], [2, 1, '']);
+  assert.deepStrictEqual(JSON.parse(await root.text('photos.json')).map(x => x.key), ['ld_ph_1', 'sp_ph_2']);
+  const fd = root.dirs.get('fonts');
+  assert.deepStrictEqual([...fd.files.keys()].sort(), ['f1.ttf', 'fonts.json']);
+  // 新裝置：沒有照片；已有同 id 的字型（不同內容）不能被蓋
+  DB.settings = []; FONTS.m = new Map([['f1', { id:'f1', name:'這台的', blob:new File(['zz'], 'b.ttf') }]]);
+  fd.put('f2.woff2', 'yy');
+  fd.put('fonts.json', JSON.stringify([...JSON.parse(await fd.text('fonts.json')), { id:'f2', name:'乙', file:'f2.woff2' }]));
+  const x = await T._restoreExtras(root);
+  assert.deepStrictEqual([x.ph, x.fonts, x.err], [2, 1, '']);
+  assert.deepStrictEqual(DB.settings.map(s => s.key), ['ld_ph_1', 'sp_ph_2']);
+  assert.strictEqual(FONTS.m.get('f1').name, '這台的');
+  assert.strictEqual(await FONTS.m.get('f2').blob.text(), 'yy');
+});
+test('v5.1.16 字型庫讀不到：fonts 資料夾不動；舊備份沒有照片、字型 → 回報 null，這台不變', async () => {
+  DB.settings = []; FONTS.broken = true;
+  const root = new Dir('root');
+  (await root.getDirectoryHandle('fonts', { create:true })).put('f9.ttf', 'keep').put('fonts.json', '[]');
+  const r = await T._backupExtras(root);
+  assert(r.fonts === null && /字型讀取失敗/.test(r.err));
+  assert(root.dirs.get('fonts').files.has('f9.ttf'));
+  FONTS.broken = false; FONTS.m = new Map(); DB.settings = [{ key:'ld_ph_x', value:'keep' }];
+  const x = await T._restoreExtras(new Dir('old'));
+  assert.deepStrictEqual([x.ph, x.fonts, x.err], [null, null, '']);
+  assert.deepStrictEqual(DB.settings, [{ key:'ld_ph_x', value:'keep' }]);
 });
 
 (async () => {
