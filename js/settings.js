@@ -38,6 +38,23 @@ async function _backupSettings(){
   }
   return keep;
 }
+// v5.1.16 存在 localStorage 的偏好（複習排程、背誦遮蓋、手寫筆、法條閱讀字級、YouTube 播放、衝刺模式）也進備份；
+//   還原時只補這台「還沒設定」的，已設好的不蓋（同連線設定的規則）
+const _PREF_LS = ['review_algo','review_cap','review_ret','yc_recite','yc_ink_pref','yc_law_read_pref',
+                  'yt_play_prefs','yt_subp','yt_sb','yt_lyr','cramOn'];
+function _backupPrefs(){
+  const o = {};
+  for(const k of _PREF_LS){ try{ const v = localStorage.getItem(k); if(v != null) o[k] = v; }catch(_){} }
+  return o;
+}
+function _restorePrefs(p){
+  let n = 0;
+  if(p && typeof p === 'object') for(const k of _PREF_LS){
+    try{ if(typeof p[k] === 'string' && localStorage.getItem(k) == null){ localStorage.setItem(k, p[k]); n++; } }catch(_){}
+  }
+  return n;
+}
+const _prefLine = (bk, per) => bk && bk.localPrefs ? ['✓ 偏好設定：補上 ' + (per._prefs || 0) + ' 項（這台已設定的維持不變）'] : [];
 
 // 搜尋索引 searchBlob 由其他欄位算得，不寫進備份（約省 1/4 容量），還原時重建。
 // ★ 題目公式必須與 data.js 的 saveQ 完全一致（法條直接用 data.js 的 _lawBlob）。
@@ -136,7 +153,7 @@ async function _restoreAll(bk, tables, per){
     for(const t of names){ got[t] = await _restoreTable(t, bk[t]); n += got[t]; }
     n += await _restoreSettings(bk.settings);
   });
-  if(per) Object.assign(per, got);
+  if(per) Object.assign(per, got, { _prefs: _restorePrefs(bk.localPrefs) }); else _restorePrefs(bk.localPrefs);
   _cacheInvalidate();
   window._exFixN = null;   // v5.1.2 換了題庫，首頁「📥 題庫更新」重算
   return n;
@@ -508,7 +525,7 @@ async function _cloudBuild(pwd){
   const settings = await _backupSettings(), exportedAt = new Date().toISOString(), meta = _buildMeta(d);
   const body = JSON.stringify({ version:3, exportedAt, meta,
     questions:_noBlob(d.questions), laws:_noBlob(d.laws), attempts:d.attempts, countdowns:d.countdowns, usageLogs:d.usageLogs,
-    settings, englishVocab:d.englishVocab, healthLogs:d.healthLogs, englishMaterials:d.englishMaterials });
+    settings, englishVocab:d.englishVocab, healthLogs:d.healthLogs, englishMaterials:d.englishMaterials, localPrefs:_backupPrefs() });
   const packed = await _gzPack(body);
   // info：新版 Apps Script 存成檔案說明，不用下載整份就能看備份時間與裝置；大小以實際送出的內容計算
   const payload = JSON.stringify({ password:pwd, action:'backup', filename:GAS_BACKUP_FILE, data:packed, info:{ exportedAt, meta } });
@@ -658,7 +675,8 @@ async function gdriveRestore(){ try{
         '已還原「' + (cloud.sum.device || '未記錄裝置') + '」在 ' + _fmtAt(cloud.sum.at) + ' 的備份：',
         '',
         ..._reportLines(['questions','laws','attempts','englishMaterials'], bk, per),
-        '－ 電子書、影音：雲端備份不含檔案，維持這台原本的書與影音',
+        ..._prefLine(bk, per),
+        '－ 電子書、影音、收據照片、自訂字型：雲端備份不含，維持這台原本的',
         '',
         '還原前的資料已存成快照，需要時可到設定頁「復原」。',
         '按「知道了」後會重新整理頁面。',
@@ -976,7 +994,8 @@ async function localBackup(){
           englishMaterials: engMats,
           // 單字本與健康數據：純文字無 blob，先前漏備份會導致還原後資料消失
           englishVocab: engVocab,
-          healthLogs: healthLogs
+          healthLogs: healthLogs,
+          localPrefs: _backupPrefs()
         });
         // 舊的 exam_data.json 先移進 history（檔名帶備份時間與裝置），再寫新的
         if(existing) await _archiveExam(dirHandle, existing);
@@ -993,6 +1012,7 @@ async function localBackup(){
           + await _backupDir(dirHandle, 'media',      media,      _EXT.leisuremedia)
           + await _backupDir(dirHandle, 'refbooks',   refbooks,   _EXT.refbooks)
           + await _backupDir(dirHandle, 'learnmedia', learnmedia, _EXT.learnmedia);
+        const ex = await _backupExtras(dirHandle);
 
         _showDoneDialog('本機備份完成 ✓', [
           '共 ' + count + ' 個項目已寫入「' + dirHandle.name + '」。',
@@ -1000,6 +1020,7 @@ async function localBackup(){
           '備份時間：' + _fmtAt(exportedAt),
           '裝置：' + meta.device,
           '內容：exam_data.json（' + _mb(new Blob([examFile]).size) + (examFile !== examBody ? '，壓縮前 ' + _mb(new Blob([examBody]).size) : '') + '）＋ ebooks／media／refbooks／learnmedia 四個資料夾',
+          '收據照片 ' + ex.ph + ' 張（photos.json）、自訂字型 ' + (ex.fonts ?? '－') + ' 個（fonts 資料夾）' + (ex.err ? '　⚠ ' + ex.err : ''),
           _skipN ? '其中 ' + _skipN + ' 個書籍、影音檔與資料夾裡的相同，沒有重寫。' : '',
           _badList.length ? '⚠ 有 ' + _badList.length + ' 個檔案在這台讀不到（可能存檔時 App 被關掉），沒有寫入，資料夾裡原本的檔案保留：' + _badList.slice(0, 5).join('、') + (_badList.length > 5 ? ' 等' : '') + '。這幾個請在影音庫或書庫刪除後重新加入。' : '',
           existing ? '上一份已移到 history 資料夾保留。' : '',
@@ -1200,6 +1221,60 @@ function _dirLine(label, r){
   return s;
 }
 
+// v5.1.16 記帳／分帳收據照片（settings 的 ld_ph_／sp_ph_）、閱讀器自訂字型（另一個小資料庫 yc-reader-fonts）：
+//   只放資料夾備份（雲端不放，避免檔案太大）。照片 → photos.json；字型 → fonts/fonts.json＋fonts/{id}.{副檔名}
+//   字型資料庫讀不到時不動 fonts 資料夾（不把資料夾裡的字型清掉）
+async function _backupExtras(dirHandle){
+  const r = { ph:0, fonts:null, err:'' };
+  const ph = (await da('settings')).filter(s => /^(sp|ld)_ph_/.test(s.key));
+  await _writeFile(dirHandle, 'photos.json', JSON.stringify(ph));
+  r.ph = ph.length;
+  let fonts;
+  try{ fonts = (await _rdFontTx('readonly', st => st.getAll())) || []; }
+  catch(e){ logError('backupFonts', e); r.err = '字型讀取失敗（' + e.message + '），資料夾裡原本的字型保留'; return r; }
+  const dir = await dirHandle.getDirectoryHandle('fonts', { create:true }), list = [];
+  for(const f of fonts){
+    if(!f || !f.blob) continue;
+    const file = f.id + '.' + (((f.blob.name || '').match(/\.(ttf|otf|woff2?)$/i) || [, 'bin'])[1]).toLowerCase();
+    if(!await _sameFile(dir, file, f.blob)) await _writeFile(dir, file, f.blob);
+    list.push({ id:f.id, name:f.name, at:f.at, file, size:f.blob.size });
+  }
+  await _writeFile(dir, 'fonts.json', JSON.stringify(list));
+  const keep = new Set([...list.map(x => x.file), 'fonts.json']), stale = [];
+  for await(const [name] of dir.entries()) if(!keep.has(name)) stale.push(name);
+  for(const name of stale){ try{ await dir.removeEntry(name); }catch(e){ logError('backupFonts-stale', e); } }
+  r.fonts = list.length;
+  return r;
+}
+// 還原：照片以資料夾為準逐張寫入（這台多的不刪）；字型只補這台沒有的（id 相同就是同一個字型）
+//   檔案不存在（舊版備份）→ 略過，維持這台原本的
+async function _restoreExtras(dirHandle){
+  const r = { ph:null, fonts:null, err:'' };
+  const readJson = async (dir, name) => JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text());
+  try{
+    const ph = await readJson(dirHandle, 'photos.json');
+    const rows = (Array.isArray(ph) ? ph : []).filter(s => s && /^(sp|ld)_ph_/.test(s.key) && typeof s.value === 'string');
+    if(rows.length) await bulkPut('settings', rows);
+    r.ph = rows.length;
+  }catch(e){ if(e.name !== 'NotFoundError'){ logError('restorePhotos', e); r.err += '收據照片：' + e.message + '；'; } }
+  try{
+    const dir = await dirHandle.getDirectoryHandle('fonts'), list = await readJson(dir, 'fonts.json');
+    const have = new Set((await _rdFontTx('readonly', st => st.getAllKeys())) || []);
+    r.fonts = 0;
+    for(const f of (Array.isArray(list) ? list : [])){
+      if(!f || !f.id || !f.file || have.has(f.id)) continue;
+      const blob = await (await dir.getFileHandle(f.file)).getFile();
+      await _rdFontTx('readwrite', st => st.put({ id:f.id, name:f.name || f.id, blob, at:f.at || Date.now() }));
+      r.fonts++;
+    }
+  }catch(e){ if(e.name !== 'NotFoundError'){ logError('restoreFonts', e); r.err += '自訂字型：' + e.message + '；'; } }
+  return r;
+}
+const _extraLines = x => [
+  x.ph == null ? '－ 收據照片：備份資料夾沒有，維持這台原本的' : '✓ 收據照片：' + x.ph + ' 張',
+  x.fonts == null ? '－ 自訂字型：備份資料夾沒有，維持這台原本的' : '✓ 自訂字型：補上 ' + x.fonts + ' 個（這台已有的不重複）',
+  ...(x.err ? ['⚠ ' + x.err + '這部分維持這台原本的'] : [])];
+
 // 還原：選擇備份資料夾，讀取並還原所有項目
 //   先選資料夾、讀出 exam_data.json，再確認：顯示資料夾名稱、檔案最後修改時間與題目數，
 //   選錯資料夾或讀到舊檔（例如桌面工具存到別處）時，還沒覆蓋前就看得出來
@@ -1269,6 +1344,7 @@ async function localRestore(){
         dirRes[dn] = await _restoreDir(dirHandle, dn, tb, _EXT[tb], oldVer && Array.isArray(examData[tb]) ? examData[tb] : null);
         _rsStep(dn, dirRes[dn].error ? 'failed' : 'done');
       }
+      const ex = await _restoreExtras(dirHandle);
       _ls.set(_RS_KEY, null);
 
       if(src && chosen === main) _setAnchor('local', src, 'restore');
@@ -1277,7 +1353,9 @@ async function localRestore(){
         src ? '已還原「' + (src.device || '未記錄裝置') + '」在 ' + _fmtAt(src.at) + ' 的備份：' : '這個資料夾沒有 exam_data.json，題庫、法規、作答紀錄維持原本：',
         '',
         ...(examData ? _reportLines(['questions','laws','attempts','englishMaterials'], examData, per) : []),
+        ...(examData ? _prefLine(examData, per) : []),
         ...DIRS.map(([dn, , lb]) => _dirLine(lb, dirRes[dn])),
+        ..._extraLines(ex),
         '',
         examData ? '還原前的資料已存成快照，需要時可到設定頁「復原」（書庫、影音檔案不在快照內）。' : '',
         '按「知道了」後會重新整理頁面。',
