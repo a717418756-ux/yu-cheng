@@ -195,3 +195,12 @@
 .fit-trend-bars i{flex:1;min-height:2px;background:var(--acc);opacity:.7;border-radius:2px 2px 0 0}
 .fit-trend-bars i.ok{background:var(--grn);opacity:.85}
 .fit-trend-ax{display:flex;justify-content:space-between;font-size:10.5px;color:var(--t2);margin-top:4px}
+/* v5.1.17 體組成（體重、體脂肪率、BMI） */
+.fit-body-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 6px}
+.fit-body-grid div{background:var(--bg2);border:1px solid var(--bd);border-radius:10px;padding:8px 4px;text-align:center}
+.fit-body-grid b{display:block;font-size:20px;color:var(--t0)}
+.fit-body-grid small{font-size:11px;color:var(--t2)}
+.fit-hc .fit-trend{margin:10px 0 0}
+.fit-body-svg{display:block;width:100%;height:90px}
+.fit-body-svg polyline{fill:none;stroke:var(--acc);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.fit-body-svg circle{fill:var(--acc)}

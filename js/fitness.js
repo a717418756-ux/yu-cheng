@@ -88,6 +88,8 @@ async function renderFitness(){
 
     ${await _fitGoalTrend(d, hcOn)}
 
+    ${hcOn ? await _fitBodyHtml() : ''}
+
     ${H ? await _fitHcHtml() : `<!-- 資料來源提示（開啟健康 App 功能已移至頂部按鈕）-->
     <div class="fit-source">
       <div class="fit-source-row">
@@ -248,7 +250,7 @@ function _fitHC(){
 }
 const _FIT_TYPES = [['walk', '🚶 走路'], ['run', '🏃 跑步'], ['bike', '🚴 騎車'], ['swim', '🏊 游泳'], ['strength', '🏋️ 重量訓練'], ['yoga', '🧘 瑜伽'], ['hike', '🥾 健行'], ['other', '💪 其他運動']];
 const _FIT_MEALS = [[1, '早餐'], [2, '午餐'], [3, '晚餐'], [4, '點心']];
-const _fitHcState = { status:null, read:false, write:false, bmr:false, syncing:false, at:0, err:'', sessions:null };
+const _fitHcState = { status:null, read:false, write:false, bmr:false, body:false, syncing:false, at:0, err:'', sessions:null };
 
 async function _fitHcStatus(){
   const H = _fitHC(); if(!H) return null;
@@ -270,6 +272,7 @@ async function fitHcSync(quiet){
       await dp('healthLogs', cur);
     }
     _fitHcState.sessions = r.sessions || []; _fitHcState.bmr = !!r.bmr;
+    await _fitBodySync(H);
     _fitHcState.at = Date.now(); _fitHcState.err = '';
     try{ localStorage.setItem('fit_hc_at', String(_fitHcState.at)); }catch(_){}
     if(!quiet) toast('已從 Health Connect 同步');
@@ -291,6 +294,66 @@ async function fitHcConnect(){
   renderFitness();
 }
 function fitHcSettings(){ _fitHC()?.openSettings().catch(e => toast(e.message)); }
+
+// ── 體組成（v5.1.17）：體重、體脂肪率、BMI ──
+//   TANITA Record 等體重計 App 量完寫進 Health Connect → 這裡讀近 180 天，存在 settings fit_body（離線也看得到、跟著備份）。
+//   Health Connect 沒有 BMI，用體重÷身高²算；身高取 Health Connect 最近一筆，沒有就用這裡設定的（settings fit_height，公分）。
+async function _fitBodySync(H){
+  if(!_fitHcState.body || !H.body) return;
+  try{
+    const r = await H.body({ days:180 }), fat = r.fat || [];
+    // 同一次量測的體脂肪率和體重時間相同（容許 10 分鐘內）
+    const items = (r.weight || []).map(w => {
+      const p = fat.reduce((b, x) => Math.abs(x.t - w.t) < 600000 && (!b || Math.abs(x.t - w.t) < Math.abs(b.t - w.t)) ? x : b, null);
+      return { t:w.t, w:+w.kg.toFixed(2), f:p ? +p.pct.toFixed(1) : null, app:w.app || '' };
+    }).sort((a, b) => a.t - b.t);
+    await setSetting('fit_body', { items, h:r.height || 0, at:Date.now() });
+  }catch(e){ logError('fitBodySync', e); }
+}
+const _FIT_BODY = { w:['體重', 'kg'], f:['體脂肪率', '%'], bmi:['BMI', ''] };
+let _fitBodyKey = 'w';
+function fitBodyTab(k){ _fitBodyKey = k; renderFitness(); }
+async function fitBodyHeight(){
+  const v = await askInput('身高（公分）', '用來算 BMI；Health Connect 有身高資料時以那邊為準', String(await getSetting('fit_height', '') || ''), { type:'number', okText:'儲存' });
+  if(v == null) return;
+  if(!(+v >= 100 && +v <= 250)){ toast('請填 100～250 公分'); return; }
+  await setSetting('fit_height', +(+v).toFixed(1)); renderFitness();
+}
+async function _fitBodyHtml(){
+  const t = '<div class="fit-hc-t">⚖️ 體組成<span class="fit-hc-s">體重計 App 經 Health Connect 帶入</span></div>';
+  if(!_fitHcState.body) return `<div class="fit-hc">${t}<div class="fit-hc-warn">要顯示體重、體脂肪率（TANITA Record 等體重計寫入的），需要讀取權限。<button class="fit-hc-btn pri" onclick="fitHcConnect()">重新授權</button></div></div>`;
+  const b = await getSetting('fit_body', null).catch(() => null) || {}, it = b.items || [];
+  const hm = b.h || (+(await getSetting('fit_height', 0).catch(() => 0)) || 0) / 100;
+  const hBtn = `<button class="fit-hc-btn" onclick="fitBodyHeight()">${b.h ? '身高 ' + Math.round(b.h * 1000) / 10 + ' 公分（Health Connect）' : hm ? '身高 ' + Math.round(hm * 1000) / 10 + ' 公分' : '設定身高（算 BMI）'}</button>`;
+  if(!it.length) return `<div class="fit-hc">${t}<div class="fit-source-note">最近 180 天 Health Connect 沒有體重資料。<br>
+    請在 TANITA Record 開啟「健康連動」，並在 Health Connect 允許 TANITA Record 寫入體重、體脂肪率；量完按下方「↻ 同步」。</div>
+    <div class="fit-hc-btns">${b.h ? '' : hBtn}<button class="fit-hc-btn" onclick="fitHcSettings()">權限設定</button></div></div>`;
+  const val = (x, k) => k === 'w' ? x.w : k === 'f' ? x.f : hm ? x.w / hm / hm : null;
+  const fmt = v => v == null ? '－' : v.toFixed(1);
+  const L = it[it.length - 1], lf = [...it].reverse().find(x => x.f != null);
+  // 和約 30 天前比：30 天內最早的一筆
+  const ref = it.find(x => x.t >= L.t - 30 * 864e5), dw = L.w - ref.w;
+  const k = _fitBodyKey, pts = it.filter(x => x.t >= Date.now() - 90 * 864e5).map(x => [x.t, val(x, k)]).filter(p => p[1] != null);
+  let chart = '<div class="fit-source-note">近 90 天沒有這項資料</div>';
+  if(pts.length){
+    const ys = pts.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), pad = Math.max(.5, (hi - lo) * .15);
+    const t0 = Date.now() - 90 * 864e5, X = x => ((x - t0) / (90 * 864e5) * 300).toFixed(1), Y = y => (90 - (y - lo + pad) / (hi - lo + 2 * pad) * 80).toFixed(1);
+    chart = `<svg class="fit-body-svg" viewBox="0 0 300 100" preserveAspectRatio="none"><polyline points="${pts.map(p => X(p[0]) + ',' + Y(p[1])).join(' ')}"/>
+      ${pts.map(p => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2"><title>${new Date(p[0]).toLocaleDateString('zh-TW')} ${p[1].toFixed(1)}${_FIT_BODY[k][1]}</title></circle>`).join('')}</svg>
+      <div class="fit-trend-ax"><span>90 天前</span><span>最低 ${lo.toFixed(1)}・最高 ${hi.toFixed(1)}${_FIT_BODY[k][1]}</span><span>今天</span></div>`;
+  }
+  const bmi = val(L, 'bmi');
+  return `<div class="fit-hc">${t}
+    <div class="fit-body-grid">
+      <div><b>${fmt(L.w)}</b><small>體重 kg</small></div>
+      <div><b>${fmt(lf ? lf.f : null)}</b><small>體脂肪率 %</small></div>
+      <div><b>${fmt(bmi)}</b><small>BMI${bmi ? '・' + (bmi < 18.5 ? '過輕' : bmi < 24 ? '正常' : bmi < 27 ? '過重' : '肥胖') : ''}</small></div>
+    </div>
+    <div class="fit-source-note">最近一次 ${new Date(L.t).toLocaleString('zh-TW', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' })}・${esc(L.app)}${ref !== L ? `・近 30 天體重 ${dw > 0 ? '+' : ''}${dw.toFixed(1)} kg` : ''}</div>
+    <div class="fit-trend"><div class="fit-trend-tabs">${Object.entries(_FIT_BODY).map(([m, [n]]) => `<button class="${m === k ? 'on' : ''}" onclick="fitBodyTab('${m}')">${n}</button>`).join('')}</div>${chart}</div>
+    ${b.h ? '' : `<div class="fit-hc-btns">${hBtn}</div>`}
+  </div>`;
+}
 
 // 今天本 App 寫進 Health Connect 的紀錄
 async function _fitHcMine(){
