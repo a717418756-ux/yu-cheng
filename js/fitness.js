@@ -250,7 +250,7 @@ function _fitHC(){
 }
 const _FIT_TYPES = [['walk', '🚶 走路'], ['run', '🏃 跑步'], ['bike', '🚴 騎車'], ['swim', '🏊 游泳'], ['strength', '🏋️ 重量訓練'], ['yoga', '🧘 瑜伽'], ['hike', '🥾 健行'], ['other', '💪 其他運動']];
 const _FIT_MEALS = [[1, '早餐'], [2, '午餐'], [3, '晚餐'], [4, '點心']];
-const _fitHcState = { status:null, read:false, write:false, bmr:false, body:false, syncing:false, at:0, err:'', sessions:null };
+const _fitHcState = { status:null, read:false, write:false, bmr:false, body:false, history:false, historyOk:false, syncing:false, at:0, err:'', sessions:null };
 
 async function _fitHcStatus(){
   const H = _fitHC(); if(!H) return null;
@@ -296,18 +296,23 @@ async function fitHcConnect(){
 function fitHcSettings(){ _fitHC()?.openSettings().catch(e => toast(e.message)); }
 
 // ── 體組成（v5.1.17）：體重、體脂肪率、BMI ──
-//   TANITA Record 等體重計 App 量完寫進 Health Connect → 這裡讀近 180 天，存在 settings fit_body（離線也看得到、跟著備份）。
+//   TANITA Record 等體重計 App 量完寫進 Health Connect → 這裡讀近 2 年（v5.1.18；沒有歷史權限只到授權前 30 天），存在 settings fit_body（離線也看得到、跟著備份）。
 //   Health Connect 沒有 BMI，用體重÷身高²算；身高取 Health Connect 最近一筆，沒有就用這裡設定的（settings fit_height，公分）。
 async function _fitBodySync(H){
   if(!_fitHcState.body || !H.body) return;
   try{
-    const r = await H.body({ days:180 }), fat = r.fat || [];
+    const r = await H.body({ days:730 }), fat = r.fat || [];
     // 同一次量測的體脂肪率和體重時間相同（容許 10 分鐘內）
-    const items = (r.weight || []).map(w => {
+    const got = (r.weight || []).map(w => {
       const p = fat.reduce((b, x) => Math.abs(x.t - w.t) < 600000 && (!b || Math.abs(x.t - w.t) < Math.abs(b.t - w.t)) ? x : b, null);
       return { t:w.t, w:+w.kg.toFixed(2), f:p ? +p.pct.toFixed(1) : null, app:w.app || '' };
-    }).sort((a, b) => a.t - b.t);
-    await setSetting('fit_body', { items, h:r.height || 0, at:Date.now() });
+    });
+    // v5.1.18 只增不減：Health Connect 只給授權前 30 天起的資料（重裝、重新授權後會變少），
+    //   這次讀到的最早一筆之後以這次為準（含刪除），更早的保留原本存的；最多留 2 年
+    const old = await getSetting('fit_body', null).catch(() => null) || {};
+    const cut = got.length ? Math.min(...got.map(x => x.t)) : Infinity, from = Date.now() - 730 * 864e5;
+    const items = (old.items || []).filter(x => x.t < cut).concat(got).filter(x => x.t >= from).sort((a, b) => a.t - b.t);
+    await setSetting('fit_body', { items, h:r.height || old.h || 0, at:Date.now() });
   }catch(e){ logError('fitBodySync', e); }
 }
 const _FIT_BODY = { w:['體重', 'kg'], f:['體脂肪率', '%'], bmi:['BMI', ''] };
@@ -325,7 +330,9 @@ async function _fitBodyHtml(){
   const b = await getSetting('fit_body', null).catch(() => null) || {}, it = b.items || [];
   const hm = b.h || (+(await getSetting('fit_height', 0).catch(() => 0)) || 0) / 100;
   const hBtn = `<button class="fit-hc-btn" onclick="fitBodyHeight()">${b.h ? '身高 ' + Math.round(b.h * 1000) / 10 + ' 公分（Health Connect）' : hm ? '身高 ' + Math.round(hm * 1000) / 10 + ' 公分' : '設定身高（算 BMI）'}</button>`;
-  if(!it.length) return `<div class="fit-hc">${t}<div class="fit-source-note">最近 180 天 Health Connect 沒有體重資料。<br>
+  // v5.1.18 手機支援讀歷史資料、但還沒授權 → 提示（體重計以前量的才讀得到）
+  const hx = _fitHcState.historyOk && !_fitHcState.history ? `<div class="fit-hc-warn">要讀 30 天以前的量測（體重計以前量的），需要「讀取過去的資料」權限。<button class="fit-hc-btn pri" onclick="fitHcConnect()">授權</button></div>` : '';
+  if(!it.length) return `<div class="fit-hc">${t}${hx}<div class="fit-source-note">Health Connect 還沒有體重資料。<br>
     請在 TANITA Record 開啟「健康連動」，並在 Health Connect 允許 TANITA Record 寫入體重、體脂肪率；量完按下方「↻ 同步」。</div>
     <div class="fit-hc-btns">${b.h ? '' : hBtn}<button class="fit-hc-btn" onclick="fitHcSettings()">權限設定</button></div></div>`;
   const val = (x, k) => k === 'w' ? x.w : k === 'f' ? x.f : hm ? x.w / hm / hm : null;
@@ -343,7 +350,7 @@ async function _fitBodyHtml(){
       <div class="fit-trend-ax"><span>90 天前</span><span>最低 ${lo.toFixed(1)}・最高 ${hi.toFixed(1)}${_FIT_BODY[k][1]}</span><span>今天</span></div>`;
   }
   const bmi = val(L, 'bmi');
-  return `<div class="fit-hc">${t}
+  return `<div class="fit-hc">${t}${hx}
     <div class="fit-body-grid">
       <div><b>${fmt(L.w)}</b><small>體重 kg</small></div>
       <div><b>${fmt(lf ? lf.f : null)}</b><small>體脂肪率 %</small></div>
