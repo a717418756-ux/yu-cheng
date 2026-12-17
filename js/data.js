@@ -2959,6 +2959,8 @@ async function applyExamFixes(quiet){  try{
       if(!ansFix) lines.push(tag + '官方另接受 ' + f.alt.join('、'));
     }
     if(f.free && !n.answerFree){ n.answerFree = true; changed = true; lines.push(tag + '官方一律給分'); }
+    // v5.1.19 依考卷題型標單選／複選（多選題只有一個答案、單選題一律給分存成 ABCD 時，不能看答案字母數）
+    if(typeof f.multi === 'boolean' && n.multiAnswer !== f.multi){ n.multiAnswer = f.multi; changed = true; lines.push(tag + '題型標為' + (f.multi ? '複選題（官方答案只有一個）' : '單選題')); }
     // 解析中的特定句子更正（修法日期、「建議答案」改「已核對」等）：只換仍是原句的部分
     if(Array.isArray(f.noteRep)){
       let hit = 0;

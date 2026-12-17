@@ -29,7 +29,7 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(SRC.replace(HOOK, 'window.__T = { ansQ, _mockScore, _toOrig, _toDisp, _shufOk, _mapNote, setOptShuffle };\n' + HOOK), ctx);
+vm.runInContext(SRC.replace(HOOK, 'window.__T = { ansQ, _mockScore, _isMultiQ, _toOrig, _toDisp, _shufOk, _mapNote, setOptShuffle };\n' + HOOK), ctx);
 const T = ctx.__T;
 
 const opts = (n = 4) => Object.fromEntries('ABCDE'.slice(0, n).split('').map(c => [c, '選項' + c]));
@@ -121,6 +121,22 @@ test('模擬考計分：單選倒扣 1/3、多選 (n-2k)/n、未答 0、單多�
   assert.strictEqual(T._mockScore().score, 0, '倒扣後總分最低 0');
   ctx.S.quiz = { q:[s1, s2], res:[{ qid:21, correct:true, sel:'A' }], mock:{ rule:'neg' } };
   assert.strictEqual(T._mockScore().score, 50, '全單選每題 100/n；沒作答紀錄的題算未答');
+});
+
+test('題型標記（multiAnswer）優先：多選題只有一個答案照複選計分、單選一律給分存 ABCD 照單選配分', async () => {
+  reset();
+  const m1 = Q(41, 'C', { n:5, multiAnswer:true }), f1 = Q(42, 'ABCD', { answerFree:true, multiAnswer:false });
+  assert.strictEqual(T._isMultiQ(m1), true);
+  assert.strictEqual(T._isMultiQ(f1), false);
+  assert.strictEqual(T._isMultiQ(Q(43, 'AC')), true, '沒標記照答案字母數');
+  assert.strictEqual(T._isMultiQ(Q(44, 'A')), false);
+  const s1 = Q(45, 'A');
+  ctx.S.quiz = { q:[m1, f1, s1], res:[{ qid:41, correct:false, sel:'CD' }, { qid:42, correct:true, sel:'B' }, { qid:45, correct:true, sel:'A' }], mock:{ rule:'neg' } };
+  const unit = 100 / (2 * 2 + 1 * 3), r = T._mockScore();
+  assert.strictEqual(r.rows[0].wt, 3 * unit, '標多選配分 3');
+  assert.strictEqual(r.rows[0].got, 3 * unit * 3 / 5, '多選錯 1 個選項得 3/5');
+  assert.strictEqual(r.rows[1].wt, 2 * unit, '標單選配分 2');
+  assert.strictEqual((await answer(Q(46, 'ABCD', { answerFree:true, multiAnswer:false }), 'B')).correct, true, '單選一律給分選一個算對');
 });
 
 test('選項打亂的例外與解析字母換算', async () => {

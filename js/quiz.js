@@ -239,7 +239,7 @@ function _mockScore(){
   const rule = (S.quiz.mock||{}).rule || 'neg';
   const byId = new Map(res.map(r=>[r.qid, r]));
   const letters = x => String(x||'').toUpperCase().replace(/[^A-E]/g, '');
-  const isM = x => letters(x.answer).length > 1 || !!x.multiAnswer;
+  const isM = _isMultiQ;
   const nS = q.filter(x=>!isM(x)).length, nM = q.length - nS;
   const unit = 100 / ((nS*2 + nM*3) || 1);
   const wOf = x => (nS && nM) ? (isM(x) ? 3 : 2) * unit : 100 / (q.length || 1);
@@ -396,8 +396,7 @@ function renderQCard(){
   if(qu.type === 'mc'){
     document.getElementById('qes').style.display = 'none';
     const optsEl = document.getElementById('qopts');
-    const ansStr = (qu.answer||'').replace(/[, ]/g,'');
-    const isMulti = ansStr.length > 1;
+    const isMulti = _isMultiQ(qu);
     S.quiz._selected = new Set();
     // 題型提示
     const hintEl = document.getElementById('q-type-hint');
@@ -587,7 +586,7 @@ async function ansQ(sel){  try{
   resEl.className = 'qres on '+(correct ? 'c' : 'w');
   haptic(correct ? 'success' : 'error');
   resEl.classList.add(correct ? 'qres-pop' : 'qres-shake');
-  const isMultiQ = qu.multiAnswer || (qu.answer && qu.answer.length>1 && /^[A-E]{2,}$/.test(qu.answer));
+  const isMultiQ = _isMultiQ(qu);
   let msg = freeHit ? '✓ 本題官方一律給分（參考答案：'+_ansText(qu, '')+'）'
     : altHit ? '✓ 正確！（官方答案：'+_ansText(qu, '')+_altText(qu)+'）'
     : correct ? '✓ 正確！'+(_altKeys(qu).length ? '（官方另接受'+_altText(qu).replace(/^ 或 /, ' ')+'）' : '')+(qu.answerFree ? '（本題官方一律給分）' : '')
@@ -611,6 +610,11 @@ function _showMcKey(qu, prefix){
   _showQNote(qu);
 }
 // 官方其他可接受答案（原題字母，排序後）與顯示文字（換成本次選項順序）
+// 單選或複選：有 multiAnswer 標記（更正檔依原卷題型標）就照標記，沒有才看答案幾個字母
+//   多選題可能只有一個正確答案；單選題官方一律給分時答案存成 ABCD
+function _isMultiQ(qu){
+  return typeof qu.multiAnswer === 'boolean' ? qu.multiAnswer : (qu.answer||'').replace(/[^A-Ea-e]/g, '').length > 1;
+}
 function _altKeys(qu){
   return (Array.isArray(qu.answerAlt) ? qu.answerAlt : []).map(a => String(a).toUpperCase().replace(/[^A-E]/g, '').split('').sort().join('')).filter(Boolean);
 }
@@ -1484,9 +1488,7 @@ function selectOpt(el, key){
   if(!S.quiz._selected) S.quiz._selected = new Set();
   const qu = S.quiz.q[S.quiz.idx];
   if(!qu) return; // 防呆：quiz 尚未開始
-  const ansStr = (qu.answer||'').replace(/[, ]/g,'');
-  const isMulti = ansStr.length > 1;
-  if(isMulti){
+  if(_isMultiQ(qu)){
     // 複選：切換
     if(S.quiz._selected.has(key)){
       S.quiz._selected.delete(key);
@@ -1508,6 +1510,7 @@ function selectOpt(el, key){
 function submitMulti(){
   if(S.quiz.ans) return;
   const qu = S.quiz.q[S.quiz.idx];
+  if(!S.quiz._selected?.size){ toast('請先選擇答案'); return; }   // v5.1.19 沒選就按確認不算答錯（模擬考要跳過請按下一題）
   // 有手寫標註時會回到原順序：選取的字母先換回原題字母，重畫後再換成畫面字母
   const selO = _toOrig([...(S.quiz._selected||[])].join(''), qu);
   _inkRestoreOrder(qu);
@@ -1572,9 +1575,7 @@ function submitAnswer(){
   if(!qu || S.quiz.ans) return; // 防呆：qu 未定義或已作答
   // 申論題直接顯示解析，不卡「請先選擇答案」
   if(qu.type === 'es'){ revealES(); return; }
-  const ansStr = (qu.answer||'').replace(/[, ]/g,'');
-  const isMulti = ansStr.length > 1;
-  if(isMulti){
+  if(_isMultiQ(qu)){
     submitMulti();
   } else {
     const sel = [...(S.quiz._selected||new Set())][0];
