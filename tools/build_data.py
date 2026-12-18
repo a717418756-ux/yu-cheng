@@ -58,8 +58,8 @@ def build_memory(promo_dir):
                 raw = raw.replace(fx['find'], fx['replace'])
             d = json.loads(raw)
             d['chapters'].extend(extras[sid].get('chapters', []))
-            d.setdefault('mnemonics', []).extend(extras[sid].get('mnemonics', []))
-            d.setdefault('traps', []).extend(extras[sid].get('traps', []))
+            for k in ('mnemonics', 'traps', 'compare', 'cards'):   # compare、cards：講義整理（book_memory_apply）
+                d.setdefault(k, []).extend(extras[sid].get(k, []))
             d['source'] = 'Promotion 升官等記憶樹 ' + d.get('updated', '')
             dump(pr.subject(sid, d) if pr else d, os.path.join(MEM, sid + '.min.json'))
         else:
