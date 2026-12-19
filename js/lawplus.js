@@ -203,7 +203,7 @@ window.ycFuzzyQs = async (kw, el) => {
   if(!r.length || !_fzStill('si', el, kw)) return;
   el.insertAdjacentHTML('beforeend', _fzHead(r.length) + r.map(q =>
     '<div class="qc yc-fz-i"><div class="qch"><span class="badge ' + (q.type === 'mc' ? 'bmc' : 'bes') + '">' + (q.type === 'mc' ? '選擇' : '申論') + '</span>'
-    + (q.year ? '<span class="tag">' + _e(q.year) + '</span>' : '') + (q.exam ? '<span class="tag">' + _e(q.exam) + '</span>' : '')
+    + (q.year ? '<span class="tag">' + _e(q.year) + '</span>' : '') + (q.exam ? '<span class="tag">' + _e(q.exam + (q.paper ? '·' + q.paper : '')) + '</span>' : '')
     + '<span class="tag">' + _e(q.subject || '未分類') + '</span></div>'
     + '<div class="qst">' + _e(String(q.stem || '').slice(0, 100)) + '</div>'
     + '<div class="qa"><button class="qabn" onclick="editQ(' + q.id + ')">✏ 編輯</button>'

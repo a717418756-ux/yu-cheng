@@ -544,7 +544,7 @@ async function renderList(){  try{
         '<div class="qch">'+
           '<span class="badge '+(q.type==='mc'?'bmc':'bes')+'">'+(q.type==='mc'?'選擇':'申論')+'</span>'+
           (q.year?'<span class="tag">'+esc(q.year)+'</span>':'')+
-          (q.exam?'<span class="tag">'+esc(q.exam)+'</span>':'')+
+          (q.exam?'<span class="tag">'+esc(q.exam+(q.paper?'·'+q.paper:''))+'</span>':'')+
           '<span class="tag">'+esc(q.subject||'未分類')+'</span>'+
           '<span style="font-size:13px;margin-left:auto">'+danger+'</span>'+
           '<span style="font-size:15px;margin-left:4px">'+(q.starred?'★':'☆')+'</span>'+
@@ -787,7 +787,7 @@ async function openQGroup(year, subject, examType){  try{
       '<div class="qch">'+
         '<span class="badge '+(q.type==='mc'?'bmc':'bes')+'">'+(q.type==='mc'?'選擇':'申論')+'</span>'+
         (q.year?'<span class="tag">'+esc(q.year)+'</span>':'')+
-        (q.exam?'<span class="tag">'+esc(q.exam)+'</span>':'')+
+        (q.exam?'<span class="tag">'+esc(q.exam+(q.paper?'·'+q.paper:''))+'</span>':'')+
         '<span class="tag">'+esc(q.subject||'未分類')+'</span>'+
         '<span style="font-size:13px;margin-left:auto">'+danger+'</span>'+
         '<span style="font-size:15px;margin-left:4px">'+(q.starred?'★':'☆')+'</span>'+
@@ -1379,7 +1379,7 @@ async function checkDuplicate(data){  try{
   const stem30=(data.stem||'').slice(0,30);
   return qs.find(q=>
     q.id!==data.id&&(
-      (q.subject===data.subject&&q.year===data.year&&q.num&&data.num&&q.num===data.num)||
+      (q.subject===data.subject&&q.year===data.year&&q.exam===data.exam&&q.type===data.type&&q.num&&data.num&&q.num===data.num)||
       ((q.stem||'').slice(0,30)===stem30&&stem30.length>5)
     )
   )||null;
@@ -2944,10 +2944,12 @@ async function applyExamFixes(quiet){  try{
   // v5.1.21 申論題另用 e 開頭的鍵，更正標 es:true 才對到申論題
   const qk = (e, y, s, t) => e + '|' + y + '|' + s + '|' + t, ix = new Map();
   for(const q of qs) for(const t of [q.groupId ? 'g' + q.groupId + '|' + q.groupOrder : '', 'n' + q.num])
-    if(t){ const key = qk(q.exam, q.year, q.subject, (q.type === 'es' ? 'e' : '') + t); if(!ix.has(key)) ix.set(key, q); }
+    if(t){ const key = qk(q.exam, q.year, q.subject, (q.type === 'es' ? 'e' : '') + t); (ix.get(key) || ix.set(key, []).get(key)).push(q); }
   for(const f of fx.fixes){
     if(f.lawContent || f.lawNew){ lawFx.push(f); continue; }
-    const q = ix.get(qk(f.exam, f.year, f.subject, (f.es ? 'e' : '') + (f.groupId ? 'g' + f.groupId + '|' + f.groupOrder : 'n' + f.num)));
+    // v5.1.24 同年同科有兩份考卷（一般警察／警察特考三等申論題號都從 1 起）：更正帶 stem 時以題目開頭分辨
+    const cand = ix.get(qk(f.exam, f.year, f.subject, (f.es ? 'e' : '') + (f.groupId ? 'g' + f.groupId + '|' + f.groupOrder : 'n' + f.num))) || [];
+    const q = f.stem ? cand.find(x => (x.stem || '').replace(/\s/g, '').startsWith(f.stem)) : cand[0];
     if(!q) continue;
     // 同一題可能有好幾筆更正（換解析＋補法條…）：累加在同一份工作副本上，避免後一筆蓋掉前一筆
     const n = work.get(q.id) || Object.assign({}, q); let changed = false;
@@ -2998,6 +3000,7 @@ async function applyExamFixes(quiet){  try{
       }
       if(hit){ changed = true; lines.push(tag + '題目文字依官方試卷更正 ' + hit + ' 處'); }
     }
+    if(f.paper && !n.paper){ n.paper = f.paper; changed = true; lines.push(tag + '標示卷別「' + f.paper + '」'); }
     if(f.setNum && String(n.num) === (f.numFrom || '')){ n.num = f.setNum; changed = true; lines.push(f.year + ' ' + f.exam + ' ' + f.subject + '：補題號 ' + f.setNum); }
     if(changed) work.set(q.id, n);
   }
@@ -4179,12 +4182,13 @@ async function importBulk(){
   }));
   try{
     // ── 防重複：以年度+考試別+科目+題號 判斷 ──────────────────
+    // v5.1.24 加題型與題目開頭：同年同科兩份考卷題號都從 1 起（一般警察／警察特考三等申論），不同題目不算重複
     const existing=await da('questions');
-    const dupKey=q=>(q.year||'')+'|'+(q.exam||'')+'|'+(q.subject||'')+'|'+(q.num||'');
+    const dupKey=q=>(q.year||'')+'|'+(q.exam||'')+'|'+(q.subject||'')+'|'+(q.num||'')+'|'+(q.type==='es'?'e':'')+'|'+(q.stem||'').replace(/\s/g,'').slice(0,20);
     const existSet=new Set(existing.map(dupKey));
     const dupItems=items.filter(q=>existSet.has(dupKey(q)));
     if(dupItems.length>0){
-      const go=await askConfirm('發現重複題目','有 '+dupItems.length+' 題已存在（相同年度＋考試別＋科目＋題號）。\n\n'
+      const go=await askConfirm('發現重複題目','有 '+dupItems.length+' 題已存在（相同年度＋考試別＋科目＋題號，題目開頭也相同）。\n\n'
         +'全部匯入：重複的也匯入（保留原有）\n略過重複：只匯入 '+(items.length-dupItems.length)+' 題','全部匯入','略過重複');
       if(!go){
         const newItems=items.filter(q=>!existSet.has(dupKey(q)));

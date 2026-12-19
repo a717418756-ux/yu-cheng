@@ -713,7 +713,7 @@ function _showQNote(qu){
 function _afterAnswer(qu){
   // 出處：例「113 升官等｜警察法規 第47題」
   document.getElementById('qmeta').textContent = [
-    [qu.year, qu.exam].filter(Boolean).join(' '),
+    [qu.year, qu.exam && qu.exam + (qu.paper ? '·' + qu.paper : '')].filter(Boolean).join(' '),
     (qu.subject||'') + (qu.num ? ' 第'+qu.num+'題' : '')
   ].map(s => s.trim()).filter(Boolean).join('｜');
   _histLine(qu);
