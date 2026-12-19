@@ -2941,12 +2941,13 @@ async function applyExamFixes(quiet){  try{
   const h = s => { let x = 0; for(const c of (s||'')) x = (x * 31 + c.codePointAt(0)) >>> 0; return x; };
   const work = new Map(), lines = [], skipped = [], lawFx = [];
   // v5.1.2 先建索引（考試別＋年度＋科目＋題號／題組序 → 第一個符合的選擇題），不必每筆更正都掃整個題庫；申論題與選擇題可能同題號
+  // v5.1.21 申論題另用 e 開頭的鍵，更正標 es:true 才對到申論題
   const qk = (e, y, s, t) => e + '|' + y + '|' + s + '|' + t, ix = new Map();
-  for(const q of qs) if(q.type !== 'es') for(const t of [q.groupId ? 'g' + q.groupId + '|' + q.groupOrder : '', 'n' + q.num])
-    if(t){ const key = qk(q.exam, q.year, q.subject, t); if(!ix.has(key)) ix.set(key, q); }
+  for(const q of qs) for(const t of [q.groupId ? 'g' + q.groupId + '|' + q.groupOrder : '', 'n' + q.num])
+    if(t){ const key = qk(q.exam, q.year, q.subject, (q.type === 'es' ? 'e' : '') + t); if(!ix.has(key)) ix.set(key, q); }
   for(const f of fx.fixes){
     if(f.lawContent || f.lawNew){ lawFx.push(f); continue; }
-    const q = ix.get(qk(f.exam, f.year, f.subject, f.groupId ? 'g' + f.groupId + '|' + f.groupOrder : 'n' + f.num));
+    const q = ix.get(qk(f.exam, f.year, f.subject, (f.es ? 'e' : '') + (f.groupId ? 'g' + f.groupId + '|' + f.groupOrder : 'n' + f.num)));
     if(!q) continue;
     // 同一題可能有好幾筆更正（換解析＋補法條…）：累加在同一份工作副本上，避免後一筆蓋掉前一筆
     const n = work.get(q.id) || Object.assign({}, q); let changed = false;
@@ -3033,7 +3034,7 @@ async function applyExamFixes(quiet){  try{
       if(l.lawName !== f.lawName || l.content === f.lawContent || ![].concat(f.lawHash ?? f.lawImgHash).includes(h(l.content))) continue;
       const wasImg = (l.content || '').startsWith('data:');
       l.content = f.lawContent; l.searchBlob = _lawBlob(l); lawUpd.push(l);
-      lines.push('法規「' + f.lawName + '」：' + (wasImg ? '圖片' : '') + '改為文字表格（可搜尋）');
+      lines.push('法規「' + f.lawName + '」：' + (wasImg ? '圖片改為文字表格（可搜尋）' : (f.lawMsg || '條文更新為現行版本')));
     }
   }
   // v4.91 補入官方考古題（data/exam_adds.json）：題庫沒有的（考試別＋年度＋科目＋題號／題組序）才新增
