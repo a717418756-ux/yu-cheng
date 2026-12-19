@@ -67,7 +67,7 @@ bank = [q for q in json.load(open(bank_path, encoding='utf-8')) if q['subject'] 
 res = []
 for q in bank:
     opts = ' '.join((q.get('options') or {}).values())
-    query = ' '.join([q.get('groupStem') or '', q.get('stem') or '', opts, ' '.join(q.get('relatedLaws') or [])])
+    query = ' '.join([q.get('groupStem') or '', q.get('stem') or '', opts, ' '.join(x if isinstance(x, str) else (x or {}).get('ref', '') for x in q.get('relatedLaws') or [])])
     hits = search(query, 8)
     # 書裡同一題（練習題）：題幹相似度高
     same = []
