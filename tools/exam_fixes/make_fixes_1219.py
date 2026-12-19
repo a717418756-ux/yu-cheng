@@ -85,11 +85,18 @@ if __name__ == '__main__':
     old = [l for l in P['laws'] if l['lawName'] == '中華民國刑法' and l['articleNumber'] == 185003]
     assert len(old) == 1 and '三、尿液' in old[0]['content'], '法規庫§185-3 不是預期的舊版'
     out.append({'lawName': '中華民國刑法', 'lawHash': [h(old[0]['content'])], 'lawContent': LAW185_3, 'lawMsg': '第185條之3 更新為115年11月20日修正條文', 'round': ROUND})
+    # 全國法規資料庫逐條比對（docs/覆核_2026-12-19.md）：法規庫條文多出的字，只刪多的部分，其他不動
+    for law, no, a, msg in (('兒童及少年福利與權益保障法', 9000, '主管機關職掌）\n', '第9條 刪除開頭多出的「主管機關職掌）」'),
+                            ('公職人員選舉罷免法', 78000, '\n第二款罷免案之成立', '第78條 刪除條文後誤併的節名「第二款罷免案之成立」'),
+                            ('公職人員選舉罷免法', 86001, '\n第三款罷免之投票及開票', '第86條之1 刪除條文後誤併的節名「第三款罷免之投票及開票」')):
+        l = [x for x in P['laws'] if x['lawName'] == law and x['articleNumber'] == no]
+        assert len(l) == 1 and l[0]['content'].count(a) == 1, (law, no)
+        out.append({'lawName': law, 'lawHash': [h(l[0]['content'])], 'lawContent': l[0]['content'].replace(a, ''), 'lawMsg': msg, 'round': ROUND})
     fx_path = os.path.join(ROOT, 'data', 'exam_fixes.json')
     FX = json.load(open(fx_path, encoding='utf8'))
     FX['fixes'] = [f for f in FX['fixes'] if f.get('round') != ROUND] + out   # 重跑時換掉同一輪
     FX['date'] = ROUND
-    tag = '；12-19 官方答案逐題核對後解析更正：2687 補(C)錯並更正性侵法§41、4294 §41Ⅳ、3 題答案註明已對照官方原檔、18 題「疑答案有誤」改為【答案爭議】；刑法§185-3 115.11.20 修正：9 題補修法註記、法規庫條文換現行版（題目、答案不動）'
+    tag = '；12-19 官方答案逐題核對後解析更正：2687 補(C)錯並更正性侵法§41、4294 §41Ⅳ、3 題答案註明已對照官方原檔、18 題「疑答案有誤」改為【答案爭議】；刑法§185-3 115.11.20 修正：9 題補修法註記、法規庫條文換現行版；法規庫全部 80 部法律命令逐條比對全國法規資料庫，3 條多餘文字刪除（題目、答案不動）'
     FX['source'] = __import__('re').sub(r'；12-19 官方答案逐題核對後解析更正[^；]*', '', FX['source']) + tag   # 重跑時換掉同一輪的說明
     json.dump(FX, open(fx_path, 'w', encoding='utf8', newline=''), ensure_ascii=False, indent=1)
     print('fixes', len(out))
