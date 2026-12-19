@@ -2970,6 +2970,12 @@ async function applyExamFixes(quiet){  try{
       for(const r of f.noteRep) if(r.a && (n.note||'').includes(r.a)){ n.note = n.note.split(r.a).join(r.b); hit++; }
       if(hit){ changed = true; lines.push(tag + '解析更正 ' + hit + ' 處'); }
     }
+    // v5.1.25 申論題擬答（answerEs）對照參考書、現行條文更正：同 noteRep，只換仍是原句的部分
+    if(Array.isArray(f.esRep)){
+      let hit = 0;
+      for(const r of f.esRep) if(r.a && (n.answerEs||'').includes(r.a)){ n.answerEs = n.answerEs.split(r.a).join(r.b); hit++; }
+      if(hit){ changed = true; lines.push(tag + '擬答更正 ' + hit + ' 處'); }
+    }
     // 整段換新解析：只在解析仍是當初的原文時（noteHash 可列多個可接受的原文）；
     //   你自己改過的不覆蓋，列在確認視窗最後
     let noteDone = false;
