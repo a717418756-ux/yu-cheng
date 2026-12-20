@@ -2976,6 +2976,8 @@ async function applyExamFixes(quiet){  try{
       for(const r of f.esRep) if(r.a && (n.answerEs||'').includes(r.a)){ n.answerEs = n.answerEs.split(r.a).join(r.b); hit++; }
       if(hit){ changed = true; lines.push(tag + '擬答更正 ' + hit + ' 處'); }
     }
+    // v5.1.26 整段換重點化擬答：只在擬答仍是當初的原文時（esHash）
+    if(f.esNew != null && h(n.answerEs) === f.esHash){ n.answerEs = f.esNew; changed = true; lines.push(tag + '擬答重點化'); }
     // 整段換新解析：只在解析仍是當初的原文時（noteHash 可列多個可接受的原文）；
     //   你自己改過的不覆蓋，列在確認視窗最後
     let noteDone = false;
