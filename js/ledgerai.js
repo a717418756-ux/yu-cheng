@@ -46,10 +46,12 @@ async function _aiReceipt(f, type){
     '\n分類從這些 id 選一個最合適的：' + _aiCatList(cfg, tp) +
     '\n幣別用 ISO 代碼，只能是：' + curs.join('、') + '，不在其中就填 OTHER。日期 YYYY-MM-DD，民國年要換成西元，看不到就留空。看不出是收據就 amount 填 0。' +
     '\nitems：收據上的每個品項（qty 數量；price 這個品項的小計），折扣、稅、服務費也各列一行（折扣 price 寫負數）；看不清楚或沒有明細就空陣列，不要猜。' +
-    '\nitems 的 name：中文收據照寫。' + _AI_TR }, aiPic(img.b64)], {
+    '\nitems 的 name：中文收據照寫。' + _AI_TR +
+    '\n如果買的是吃的（餐廳、飲料、超商食物）：kcal 估收據上食物飲料的總熱量（大卡，依台灣常見份量，數量要乘進去），protein 估蛋白質克數，kbasis 一行簡短寫各項估多少；不是吃的 kcal、protein 填 0、kbasis 空字串。' }, aiPic(img.b64)], {
     type:'OBJECT', properties:{ name:{ type:'STRING' }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' }, date:{ type:'STRING' }, cat:{ type:'STRING' },
-      items:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ name:{ type:'STRING' }, qty:{ type:'NUMBER' }, price:{ type:'NUMBER' } }, required:['name', 'price'] } } },
-    required:['name', 'amount', 'currency', 'date', 'cat', 'items'] });
+      items:{ type:'ARRAY', items:{ type:'OBJECT', properties:{ name:{ type:'STRING' }, qty:{ type:'NUMBER' }, price:{ type:'NUMBER' } }, required:['name', 'price'] } },
+      kcal:{ type:'NUMBER' }, protein:{ type:'NUMBER' }, kbasis:{ type:'STRING' } },
+    required:['name', 'amount', 'currency', 'date', 'cat', 'items', 'kcal', 'protein', 'kbasis'] });
   if(!(r.amount > 0)) throw new Error('看不出是收據，請再拍清楚一點');
   r.name = String(r.name || '').trim().slice(0, 80);
   r.amount = Math.round(r.amount * 100) / 100;
@@ -76,7 +78,8 @@ async function _aiFill(r){
   if(r.cat){ ov._cat = r.cat; ov._catPicked = true; _ldRenderCats(); }
   const mm = document.getElementById('ld-memo'); if(r.memo && mm && !mm.value.trim()){ mm.value = r.memo; document.getElementById('ld-memod').open = true; }
   const a = document.getElementById('ld-acc'); if(r.acc && a && [...a.options].some(o => o.value === r.acc)) a.value = r.acc;
-  _ldAmtHint();
+  ov._lkAi = r.kcal > 0 && r.kcal < 10000 ? { k:Math.round(r.kcal), p:Math.round(r.protein) || 0, b:String(r.kbasis || '').slice(0, 120) } : null;   // 吃的：AI 順便估的熱量（ledgerlink.js 帶進健康欄）
+  _ldAmtHint(); _lkBox();
 }
 async function _aiScan(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
@@ -121,9 +124,11 @@ async function _aiLine(){
 type：out 支出、in 收入；amount 數字；currency 只能是 ${curs.join('、')}（沒說就 TWD）；date YYYY-MM-DD（沒說就今天）；
 cat：支出從 ${_aiCatList(cfg, 'out')}，收入從 ${_aiCatList(cfg, 'in')} 選 id；
 acc：帳戶從 ${cfg.accs.filter(a => !a.hidden && a.id !== 'split').map(a => a.id + '=' + a.name).join('、')} 選 id，沒說就空字串；
-name：${_AI_RULE}${names.length ? '已經記過的名稱（同一個就沿用寫法）：' + names.join('、') : ''}` }],
+name：${_AI_RULE}${names.length ? '已經記過的名稱（同一個就沿用寫法）：' + names.join('、') : ''}
+kcal、protein：買的是吃的就依台灣常見份量估熱量（大卡）和蛋白質（克），不是吃的填 0。` }],
       { type:'ARRAY', items:{ type:'OBJECT', properties:{ type:{ type:'STRING', enum:['out', 'in'] }, amount:{ type:'NUMBER' }, currency:{ type:'STRING' },
-        date:{ type:'STRING' }, cat:{ type:'STRING' }, acc:{ type:'STRING' }, name:{ type:'STRING' } }, required:['type', 'amount', 'currency', 'date', 'cat', 'acc', 'name'] } });
+        date:{ type:'STRING' }, cat:{ type:'STRING' }, acc:{ type:'STRING' }, name:{ type:'STRING' }, kcal:{ type:'NUMBER' }, protein:{ type:'NUMBER' } },
+        required:['type', 'amount', 'currency', 'date', 'cat', 'acc', 'name', 'kcal', 'protein'] } });
     const ok = (Array.isArray(L) ? L : []).filter(e => e.amount > 0 && (e.type === 'out' || e.type === 'in')).map(e => Object.assign(e, {
       amount:Math.round(e.amount * 100) / 100, name:String(e.name || '').trim().slice(0, 80),
       currency:curs.includes(String(e.currency).toUpperCase()) ? String(e.currency).toUpperCase() : 'TWD',
@@ -186,9 +191,9 @@ async function _aiMerge(id){
   const memo = (document.getElementById('ld-memo')?.value || '').trim().slice(0, 2000);
   const t = await _lnRecord(it, memo ? { ...e, memo } : e, false);
   if(ov._ph) await setSetting('ld_ph_' + t.id, ov._ph);
-  if(typeof _ldKcPut === 'function' && await _ldKcPut(t) && t.kc){   // 餐飲連動健康（v5.1.29）：合併的這筆也記
-    const mk = t.date.slice(0, 7), L = await _ldMonth(mk), x = L.find(y => y.id === t.id);
-    if(x){ x.kc = t.kc; if(t.kcH) x.kcH = 1; await _ldSaveMonth(mk, L); } }
+  if(await _lkPut(t)){   // 記帳連動（ledgerlink.js）：合併的這筆也記，連動欄位補回帳目
+    const mk = t.date.slice(0, 7), L = await _ldMonth(mk), i = L.findIndex(y => y.id === t.id);
+    if(i >= 0){ L[i] = t; await _ldSaveMonth(mk, L); } }
   await _ldBudgetWarn(t);
   _lnDrop([id]); ov.remove(); _LD.month = t.date.slice(0, 7);
   toast('已合併記帳 ✓ ' + _ldMoney(t.amount)); renderLedger();

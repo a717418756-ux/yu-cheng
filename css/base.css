@@ -2655,10 +2655,17 @@ mark.eng-vw{background:rgba(212,164,56,.28);color:inherit;border-radius:3px;padd
 .ld-memo{ margin-top:8px; }
 .ld-memo summary{ font-size:13px; color:var(--t2); cursor:pointer; padding:4px 0; }
 .ld-memo textarea{ margin-top:6px; resize:vertical; line-height:1.6; font-size:14px; }
-.ld-kc{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:10px; font-size:14px; }
-.ld-kc label{ display:flex; align-items:center; gap:6px; white-space:nowrap; flex:none; }
-.ld-kc #ld-kc-w{ display:flex; align-items:center; gap:6px; }
-.ld-kc #ld-kc-w[hidden]{ display:none; }
-.ld-kc #ld-kc-v{ width:90px; margin:0; }
-.ld-kc input[type=checkbox]{ width:18px; height:18px; flex:none; margin:0; }
+.ld-lk{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:10px; font-size:14px; }
+.ld-lk label{ display:flex; align-items:center; gap:6px; white-space:nowrap; flex:none; }
+.ld-lk .lk-w{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+#ld-lk.off .lk-w{ display:none; }
+.ld-lk input[type=number]{ width:84px; margin:0; }
+.ld-lk select{ width:auto; margin:0; }
+.ld-lk input[type=checkbox]{ width:18px; height:18px; flex:none; margin:0; }
+.lk-btns{ margin-top:6px; }
+.lk-btns:empty{ display:none; }
+.lk-btns button, .lk-btns label{ font-size:13px; padding:5px 10px; border-radius:14px; border:1px solid var(--bd); background:var(--bg2); color:var(--t1); cursor:pointer; }
+.ld-fs > div{ display:flex; justify-content:space-between; padding:6px 2px; border-bottom:1px solid var(--bd); font-size:14px; }
+.ld-fs small{ margin-left:6px; color:var(--t2); }
+.hm-fit-food{ margin-top:8px; font-size:13px; color:var(--t1); }
 .ai-bar.rc label{ flex:1; width:auto; padding:9px 6px; font-size:14px; color:var(--t1); }

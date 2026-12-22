@@ -332,6 +332,7 @@ async function openHeatmapOv(dateStr, label){
     if(typeof _getFitData === 'function'){
       const fit = await _getFitData(dateStr);
       const bal = (fit.intake||0) - (fit.burned||0);
+      const food = typeof _lkDayFood === 'function' ? await _lkDayFood(dateStr).catch(() => '') : '';   // 記帳餐飲（ledgerlink.js）
       const balColor = bal > 0 ? '#e0a020' : '#4caf7d';
       const balSign = bal > 0 ? '+' : '';
       body.innerHTML += `
@@ -346,7 +347,7 @@ async function openHeatmapOv(dateStr, label){
               <span class="hm-fit-val" style="color:${balColor}">${balSign}${bal}<small>kcal</small></span>
               <span class="hm-fit-lab">⚖️ 熱量結餘</span>
             </div>
-          </div>
+          </div>${food}
         </div>`;
     }
   }catch(e){ /* 無運動數據不影響主視窗 */ }

@@ -66,6 +66,7 @@ const CORE_ASSETS = [
   './js/ledgerevent.js',
   './js/ai.js',
   './js/ledgerai.js',
+  './js/ledgerlink.js',
   './js/plansearch.js',
   './js/stats.js',
   './js/coach.js',

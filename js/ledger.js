@@ -279,11 +279,11 @@ async function _ldEditor(t, preset){
     </div>
     <div id="ld-evbox"></div>
     <label class="ld-lbl">備註</label>
-    <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80" list="ld-names" onchange="_ldNoteCat();_ldKcBox()"><datalist id="ld-names"></datalist>
+    <input id="ld-note" class="plan-ed-input" value="${esc(def.note || '')}" placeholder="例如：午餐、捷運" maxlength="80" list="ld-names" onchange="_ldNoteCat();_lkBox()"><datalist id="ld-names"></datalist>
     <details class="ld-memo" id="ld-memod"${def.memo ? ' open' : ''}><summary>📝 明細／詳細備註</summary>
       <textarea id="ld-memo" class="plan-ed-input" rows="4" maxlength="2000" placeholder="例如：拉麵 ×2　560&#10;可樂　60&#10;或任何想記下的細節（拍收據會自動填品項）">${esc(def.memo || '')}</textarea>
       <button type="button" class="spl-link-btn" id="ld-memotr" hidden onclick="_aiMemoOne(this)">🌐 外文翻成中文</button></details>
-    <div id="ld-kc"></div>
+    <div id="ld-lk"></div>
     ${!isNew && !t.sp && t.type !== 'tr' ? '<div id="ai-ld"></div>' : ''}
     <div id="ld-ph" class="ld-ph"></div>
     ${isNew || !t.sp ? '<div id="ld-spbtn"></div>' : ''}
@@ -383,11 +383,11 @@ async function _ldCur(rate){
 async function _ldRenderCats(){
   const ov = document.getElementById('ld-ed'); if(!ov) return;
   const cfg = await _ldCfg(), type = ov._type, box = document.getElementById('ld-catbox');
-  if(type === 'tr'){ box.innerHTML = ''; _ldKcBox(); return; }
+  if(type === 'tr'){ box.innerHTML = ''; _lkBox(); return; }
   const cats = cfg.cats[type].filter(c => !c.hidden || c.id === ov._cat);
   if(!cats.some(c => c.id === ov._cat)) ov._cat = (cats[0] || {}).id;
   box.innerHTML = `<div class="ld-cats">${cats.map(c => `<button class="${c.id===ov._cat?'on':''}" onclick="_ldPickCat('${c.id}')"><span>${c.icon}</span>${esc(c.name)}</button>`).join('')}</div>`;
-  _ldKcBox();
+  _lkBox();
 }
 function _ldPickCat(id){ const ov = document.getElementById('ld-ed'); ov._cat = id; ov._catPicked = true; _ldRenderCats(); }
 function _ldType(v){
@@ -421,7 +421,7 @@ async function _ldSave(again){
   if(type !== 'tr' && ov._ev) t.ev = ov._ev; else delete t.ev;
   const memo = (await _ldMemoCur((document.getElementById('ld-memo')?.value || '').trim(), fx)).slice(0, 2000); if(memo) t.memo = memo; else delete t.memo;
   if(fx) t.fx = fx; else delete t.fx;
-  if(await _ldKcPut(t) === false) return;
+  if(await _lkPut(t) === false) return;   // 記帳連動（ledgerlink.js）
   if(old && old.date.slice(0,7) !== date.slice(0,7)){
     const L = await _ldMonth(old.date.slice(0,7)); await _ldSaveMonth(old.date.slice(0,7), L.filter(x => x.id !== old.id));
   }
@@ -436,7 +436,7 @@ async function _ldSave(again){
   await _ldBudgetWarn(t);
   if(again){
     document.getElementById('ld-amt').value = ''; document.getElementById('ld-note').value = ''; document.getElementById('ld-memo').value = ''; document.getElementById('ld-memod').open = false; _ldAmtHint();
-    ov._ph = ov._ph0 = ''; ov._catPicked = false; _ldPhR(); document.getElementById('ld-kc').innerHTML = ''; _ldKcBox(); const mb = document.getElementById('ai-match'); if(mb) mb.innerHTML = '';
+    ov._ph = ov._ph0 = ''; ov._catPicked = false; _ldPhR(); _lkReset(); const mb = document.getElementById('ai-match'); if(mb) mb.innerHTML = '';
     toast('已記下 ✓ ' + _ldMoney(amount) + (fx ? `（${_ldFxTxt(fx)}）` : ''));
     document.getElementById('ld-amt').focus();
   } else ov.remove();
@@ -460,78 +460,11 @@ async function _ldBudgetWarn(t){
 async function _ldDelete(date, id){
   if(!await askConfirm('刪除這筆記帳？', '刪掉後無法復原（雲端備份裡的舊版本還在）。', '刪除', '取消', 'danger')) return;
   const L = await _ldMonth(date.slice(0,7)), t = L.find(x => x.id === id);
-  if(t && t.kc && await askConfirm('健康那筆也刪掉？', `這筆記帳同時記了 ${t.kc} kcal 到健康。`, '一起刪', '保留')) await _ldKcDel(t);
+  if(t) await _lkDel(t);   // 連動記到健康的，問要不要一起刪
   await _ldSaveMonth(date.slice(0,7), L.filter(x => x.id !== id));
   dd('settings', 'ld_ph_' + id).catch(() => {});
   document.getElementById('ld-ed')?.remove();
   renderLedger();
-}
-
-// ── 餐飲連動健康（v5.1.29）：支出「餐飲」可勾「同時記到健康」，按儲存才記 ──
-//   App 連了三星健康（有寫入權限）寫進 Health Connect（clientRecordId yc-food-帳目id），不然加進當天攝取熱量（healthLogs）
-//   熱量：同一個名稱上次確認過的（settings ld_kcal_mem）先帶入；🤖 讓 AI 依名稱和明細估；都可以改。帳目記 kc（kcal）、kcH（寫在 Health Connect）
-async function _ldKcBox(){
-  const ov = document.getElementById('ld-ed'), box = document.getElementById('ld-kc'); if(!ov || !box) return;
-  const t = ov._t;
-  if(t && t.kc){ box.innerHTML = `<div class="ld-kc">🍽️ 已記到健康 ${t.kc} kcal</div>`; return; }
-  if(ov._type !== 'out' || ov._cat !== 'food' || (t && t.sp)){ box.innerHTML = ''; return; }
-  if(!box.firstChild){
-    let on = true; try{ on = localStorage.getItem('yc_ld_kc') !== '0'; }catch(e){}
-    box.innerHTML = `<div class="ld-kc"><label><input type="checkbox" id="ld-kc-on"${on ? ' checked' : ''} onchange="_ldKcBox()"> 🍽️ 同時記到健康</label>
-      <span id="ld-kc-w"><input id="ld-kc-v" class="plan-ed-input" type="number" inputmode="numeric" min="1" placeholder="熱量" oninput="document.getElementById('ld-ed')._kcAuto=false"> kcal
-      <button type="button" class="spl-link-btn" id="ld-kc-ai" hidden onclick="_ldKcAi()">🤖 估算</button></span></div><div class="ld-hint" id="ld-kc-h"></div>`;
-    if(typeof aiHasKey === 'function' && await aiHasKey()) document.getElementById('ld-kc-ai')?.removeAttribute('hidden');
-  }
-  const cb = document.getElementById('ld-kc-on'), v = document.getElementById('ld-kc-v'); if(!cb) return;   // 等待中換了分類，框已清掉
-  const on = cb.checked; document.getElementById('ld-kc-w').hidden = !on;
-  const k = (await getSetting('ld_kcal_mem', {}) || {})[document.getElementById('ld-note')?.value.trim()];
-  if(on && k && v.isConnected && (!v.value || ov._kcAuto)){ v.value = k; ov._kcAuto = true; document.getElementById('ld-kc-h').textContent = '帶入這個名稱上次確認過的熱量'; }
-}
-async function _ldKcAi(){
-  const note = document.getElementById('ld-note').value.trim(), memo = (document.getElementById('ld-memo')?.value || '').trim();
-  const b = document.getElementById('ld-kc-ai'), h = document.getElementById('ld-kc-h');
-  if(!note && !memo){ toast('先填備註或明細，例如：雞腿便當'); return; }
-  b.disabled = true; h.textContent = '估算中…';
-  try{
-    const r = await aiCall([{ text:'估算這一餐的總熱量（大卡）。依台灣常見份量；有明細就逐項估再加總，數量要乘進去；飲料照常見杯型和甜度；看不出份量用一般一人份；不是食物的品項（袋子、折扣）不算。' +
-      '\n名稱：' + (note || '（沒填）') + (memo ? '\n明細：\n' + memo : '') + '\nbasis：一行簡短寫各項估多少，例如「雞腿便當 750＋紅茶 150」。' }],
-      { type:'OBJECT', properties:{ kcal:{ type:'NUMBER' }, basis:{ type:'STRING' } }, required:['kcal', 'basis'] });
-    const k = Math.round(+r.kcal);
-    if(!(k > 0 && k < 10000)) throw new Error('估不出來，請自己填');
-    document.getElementById('ld-kc-v').value = k; document.getElementById('ld-ed')._kcAuto = false;
-    h.textContent = '🤖 ' + String(r.basis || '').slice(0, 120) + '（估算，可以改）';
-  }catch(e){ h.textContent = ''; toast(e.message || String(e)); }
-  b.disabled = false;
-}
-// 儲存時呼叫：沒勾回 0；勾了沒填熱量回 false（不存）；記好了在 t 補 kc
-async function _ldKcPut(t){
-  const on = document.getElementById('ld-kc-on');
-  if(!on || t.kc || t.type !== 'out' || t.cat !== 'food') return 0;
-  try{ localStorage.setItem('yc_ld_kc', on.checked ? '1' : '0'); }catch(e){}
-  if(!on.checked) return 0;
-  const kcal = Math.round(+document.getElementById('ld-kc-v').value);
-  if(!(kcal > 0)){ toast('請填熱量，或取消勾選「同時記到健康」'); return false; }
-  try{
-    const H = typeof _fitHC === 'function' && _fitHC();
-    if(H && _fitHcState.status == null) await _fitHcStatus();
-    // App 連了三星健康卻沒寫入權限：健康頁顯示三星健康的數字，加在本機會看不到
-    if(H && _fitHcState.read && !_fitHcState.write) throw new Error('三星健康沒有寫入權限，請到健康頁按「權限設定」開啟');
-    if(H && _fitHcState.write){
-      const n = new Date(), hr = n.getHours(), at = t.date === today() ? n.getTime() : new Date(t.date + 'T' + _fitHm(n.getTime())).getTime();
-      const m = /早/.test(t.note) ? 1 : /午餐|中餐/.test(t.note) ? 2 : /晚餐/.test(t.note) ? 3 : hr < 10 ? 1 : hr < 15 ? 2 : hr < 21 ? 3 : 4;
-      await H.addFood({ kcal, name:t.note, meal:m, atMs:at, cid:'yc-food-' + t.id }); t.kcH = 1;
-    } else { const d = await _getFitData(t.date); d.intake = (+d.intake || 0) + kcal; d.updatedAt = Date.now(); await dp('healthLogs', d); }
-    t.kc = kcal;
-    if(t.note){ const mem = await getSetting('ld_kcal_mem', {}) || {}; delete mem[t.note]; mem[t.note] = kcal;
-      const ks = Object.keys(mem); ks.slice(0, Math.max(0, ks.length - 300)).forEach(k => delete mem[k]); await setSetting('ld_kcal_mem', mem); }
-  }catch(e){ toast('健康沒記到：' + (e.message || e), 4000); }
-  return kcal;
-}
-async function _ldKcDel(t){
-  try{
-    if(t.kcH){ const H = _fitHC(); if(!H) throw new Error('要在 App 裡才刪得到三星健康的紀錄'); await H.remove({ kind:'food', id:'', cid:'yc-food-' + t.id }); }
-    else { const d = await _getFitData(t.date); d.intake = Math.max(0, (+d.intake || 0) - t.kc); d.updatedAt = Date.now(); await dp('healthLogs', d); }
-  }catch(e){ toast('健康那筆沒刪到：' + (e.message || e), 4000); }
 }
 
 // ── 統計：分類圓餅圖、排行、近 6 個月 ──────────────────────────
@@ -565,6 +498,7 @@ async function ledgerStats(type){
     <div class="gc-h">近 6 個月</div>
     <div class="ld-bars"><canvas id="ld-bar"></canvas></div>
     <div class="gc-dim">平均每月支出 ${_ldMoney(Math.round(mOut.reduce((s,v)=>s+v,0) / 6))}，收入 ${_ldMoney(Math.round(mIn.reduce((s,v)=>s+v,0) / 6))}</div>
+    ${type === 'out' ? await _lkFoodStats(L) : ''}
     <div id="ai-sum"></div>`, true);
   if(typeof _aiSumBtn === 'function') _aiSumBtn();
   _ldCharts.forEach(c => { try{ c.destroy(); }catch(e){} }); _ldCharts = [];
