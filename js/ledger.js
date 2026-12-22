@@ -482,10 +482,10 @@ async function _ldKcBox(){
       <button type="button" class="spl-link-btn" id="ld-kc-ai" hidden onclick="_ldKcAi()">🤖 估算</button></span></div><div class="ld-hint" id="ld-kc-h"></div>`;
     if(typeof aiHasKey === 'function' && await aiHasKey()) document.getElementById('ld-kc-ai')?.removeAttribute('hidden');
   }
-  const on = document.getElementById('ld-kc-on').checked, v = document.getElementById('ld-kc-v');
-  document.getElementById('ld-kc-w').hidden = !on;
-  const k = (await getSetting('ld_kcal_mem', {}) || {})[document.getElementById('ld-note').value.trim()];
-  if(on && k && (!v.value || ov._kcAuto)){ v.value = k; ov._kcAuto = true; document.getElementById('ld-kc-h').textContent = '帶入這個名稱上次確認過的熱量'; }
+  const cb = document.getElementById('ld-kc-on'), v = document.getElementById('ld-kc-v'); if(!cb) return;   // 等待中換了分類，框已清掉
+  const on = cb.checked; document.getElementById('ld-kc-w').hidden = !on;
+  const k = (await getSetting('ld_kcal_mem', {}) || {})[document.getElementById('ld-note')?.value.trim()];
+  if(on && k && v.isConnected && (!v.value || ov._kcAuto)){ v.value = k; ov._kcAuto = true; document.getElementById('ld-kc-h').textContent = '帶入這個名稱上次確認過的熱量'; }
 }
 async function _ldKcAi(){
   const note = document.getElementById('ld-note').value.trim(), memo = (document.getElementById('ld-memo')?.value || '').trim();
@@ -514,6 +514,8 @@ async function _ldKcPut(t){
   try{
     const H = typeof _fitHC === 'function' && _fitHC();
     if(H && _fitHcState.status == null) await _fitHcStatus();
+    // App 連了三星健康卻沒寫入權限：健康頁顯示三星健康的數字，加在本機會看不到
+    if(H && _fitHcState.read && !_fitHcState.write) throw new Error('三星健康沒有寫入權限，請到健康頁按「權限設定」開啟');
     if(H && _fitHcState.write){
       const n = new Date(), hr = n.getHours(), at = t.date === today() ? n.getTime() : new Date(t.date + 'T' + _fitHm(n.getTime())).getTime();
       const m = /早/.test(t.note) ? 1 : /午餐|中餐/.test(t.note) ? 2 : /晚餐/.test(t.note) ? 3 : hr < 10 ? 1 : hr < 15 ? 2 : hr < 21 ? 3 : 4;

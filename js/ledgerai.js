@@ -186,6 +186,9 @@ async function _aiMerge(id){
   const memo = (document.getElementById('ld-memo')?.value || '').trim().slice(0, 2000);
   const t = await _lnRecord(it, memo ? { ...e, memo } : e, false);
   if(ov._ph) await setSetting('ld_ph_' + t.id, ov._ph);
+  if(typeof _ldKcPut === 'function' && await _ldKcPut(t) && t.kc){   // 餐飲連動健康（v5.1.29）：合併的這筆也記
+    const mk = t.date.slice(0, 7), L = await _ldMonth(mk), x = L.find(y => y.id === t.id);
+    if(x){ x.kc = t.kc; if(t.kcH) x.kcH = 1; await _ldSaveMonth(mk, L); } }
   await _ldBudgetWarn(t);
   _lnDrop([id]); ov.remove(); _LD.month = t.date.slice(0, 7);
   toast('已合併記帳 ✓ ' + _ldMoney(t.amount)); renderLedger();
