@@ -275,7 +275,7 @@ async function _ldEditor(t, preset){
     <div class="ld-row2">
       <label><span id="ld-acc-l">${def.type==='tr'?'從':'帳戶'}</span><select id="ld-acc">${cfg.accs.filter(a=>(!a.hidden && a.id!=='split') || a.id===def.acc).map(a => `<option value="${a.id}"${a.id===def.acc?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
       <label id="ld-acc2-w" style="${def.type==='tr'?'':'display:none'}"><span>轉到</span><select id="ld-acc2">${cfg.accs.filter(a=>(!a.hidden && a.id!=='split') || a.id===def.acc2).map(a => `<option value="${a.id}"${a.id===def.acc2?' selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></label>
-      <label><span>日期</span><input type="date" id="ld-date" value="${def.date}" onchange="typeof _evEdDate==='function'&&_evEdDate()"></label>
+      <label><span>日期</span><input type="date" id="ld-date" value="${def.date}" onchange="typeof _evEdDate==='function'&&_evEdDate();_lkDay()"></label>
     </div>
     <div id="ld-evbox"></div>
     <label class="ld-lbl">備註</label>

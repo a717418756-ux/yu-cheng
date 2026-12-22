@@ -188,6 +188,7 @@ function _aiMatch(r){
 async function _aiMerge(id){
   const ov = document.getElementById('ld-ed'), it = _LN.items.find(x => x.id === id); if(!ov || !it){ toast('這則通知已經處理過了'); return; }
   const e = Object.assign({}, _LN.edit[id] || _lnDefaults(it), { merchant:document.getElementById('ld-note').value.trim(), cat:ov._cat || (_LN.edit[id] || _lnDefaults(it)).cat });
+  if(!_lkOk()) return;   // 連動勾了沒填，先別合併
   const memo = (document.getElementById('ld-memo')?.value || '').trim().slice(0, 2000);
   const t = await _lnRecord(it, memo ? { ...e, memo } : e, false);
   if(ov._ph) await setSetting('ld_ph_' + t.id, ov._ph);

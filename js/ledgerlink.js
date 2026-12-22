@@ -67,7 +67,9 @@ async function _lkFoodFill(ov){
   if(!a.value || ov._lkAuto){
     if(ov._lkAi) _lkSet(ov._lkAi.k, ov._lkAi.p, '🤖 ' + (ov._lkAi.b || '依名稱估') + '（估算，可以改）', true);
     else { const m = (await getSetting('ld_kcal_mem', {}) || {})[_lkKey()];
-      if(m && a.isConnected) _lkSet(m.k || m, m.p || '', '帶入同樣名稱和明細上次確認過的熱量', true); }
+      if(!a.isConnected) return;
+      if(m) _lkSet(m.k || m, m.p || '', '帶入同樣名稱和明細上次確認過的熱量', true);
+      else if(ov._lkAuto) _lkSet('', '', '', false); }   // 換了名稱沒記憶：清掉上一個自動帶的
   }
   _lkDay();
 }
@@ -92,14 +94,14 @@ async function _lkGoal(){
   await setSetting('fit_goals', g); _lkDay();
 }
 async function _lkAiRun(b, parts, busy){
-  const h = _lkEl('lk-h'), t0 = b.firstChild.textContent;
+  const h = _lkEl('lk-h'), t0 = b.firstChild.textContent; if(b.dataset.busy) return; b.dataset.busy = 1;
   b.firstChild.textContent = busy; h.textContent = '估算中…';
   try{
     const r = await aiCall(parts, _LK_SCH), k = Math.round(+r.kcal);
     if(!(k > 0 && k < 10000)) throw new Error('估不出來，請自己填');
     _lkSet(k, Math.round(+r.protein) || '', '🤖 ' + String(r.basis || '').slice(0, 120) + '（估算，可以改）');
   }catch(e){ h.textContent = ''; toast(e.message || String(e)); }
-  b.firstChild.textContent = t0;
+  b.firstChild.textContent = t0; delete b.dataset.busy;
 }
 function _lkAiText(b){
   const note = _lkEl('ld-note').value.trim(), memo = (_lkEl('ld-memo')?.value || '').trim();
@@ -108,7 +110,8 @@ function _lkAiText(b){
 }
 async function _lkAiPhoto(inp){
   const f = inp.files && inp.files[0]; inp.value = ''; if(!f) return;
-  const note = _lkEl('ld-note').value.trim(), img = await aiImg(f);
+  let img; try{ img = await aiImg(f); }catch(e){ toast(e.message || String(e)); return; }
+  const note = _lkEl('ld-note').value.trim();
   _lkAiRun(inp.parentElement, [{ text:'這是一餐食物或飲料的照片，估算照片裡全部食物的熱量。' + _LK_AI + (note ? '\n使用者寫的名稱：' + note : '') }, aiPic(img.b64)], '⏳ 辨識中');
 }
 // 條碼：手機拍包裝條碼 → Open Food Facts 查（整包熱量優先，沒有就一份）；連續掃會累加
@@ -128,6 +131,14 @@ async function _lkBarcode(inp){
     B.k += kc; B.p += kp; B.n.push((p.product_name || c) + ' ' + kc); ov._lkBc = B;
     _lkSet(B.k, B.p || '', '🏷 ' + B.n.join('＋') + '（Open Food Facts，' + (whole ? '整包' : '一份') + '，可以改；再掃會加上去）');
   }catch(e){ h.textContent = ''; toast(e.message || String(e), 3500); }
+}
+// 存之前先檢查：勾了但熱量／分鐘沒填回 false
+function _lkOk(){
+  const on = _lkEl('lk-on'), k = _lkEl('ld-lk')?.dataset.k;
+  if(!on || !on.checked) return true;
+  if(k === 'food' && !(Math.round(+_lkEl('lk-kc')?.value) > 0)){ toast('請填熱量，或取消勾選「同時記到健康」'); return false; }
+  if(k === 'ex' && !(Math.round(+_lkEl('lk-min')?.value) > 0)){ toast('請填運動分鐘，或取消勾選「同時記一筆運動」'); return false; }
+  return true;
 }
 // 儲存時呼叫：沒勾回 0；勾了沒填回 false（不存）；有記就回 1，連動欄位補在 t
 async function _lkPut(t){
