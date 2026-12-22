@@ -629,33 +629,34 @@
 </div>
 
 <div id="pg-set" class="page hide">
-  <div class="hd"><div class="hdt">設定與資料</div></div>
-  <div class="chips set-jump" id="set-jump"></div>
-  <div class="sec">題庫管理</div>
-  <div class="srow"><div><div class="slb">選擇題選項隨機排列</div><div class="ssb">複習、模擬考時打亂選項，避免記位置；判分與解析字母自動換算。英文、國文及引用其他選項（以上皆是等）的題目維持原順序</div></div><input type="checkbox" id="set-shuffle" style="width:22px;height:22px;flex:none;margin-left:10px" onchange="setOptShuffle(this.checked)"></div>
-  <div class="srow"><div><div class="slb">匯出題目 HTML</div><div class="ssb">選擇題（全部／錯題／科目）、申論題（全部／科目），可列印</div></div><button class="btn bg" style="padding:6px 10px;font-size:12px" onclick="openExport()">匯出</button></div>
-  <div class="sec">偵錯</div>
-  <div class="row" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between">
-    <div>
-      <div style="font-size:14px;font-weight:600;color:var(--t0)">錯誤紀錄</div>
-      <div style="font-size:12px;color:var(--t2);margin-top:2px">查看 console 錯誤，協助回報問題</div>
+  <div class="hd"><button class="set-back" id="set-back" onclick="setPane('')" aria-label="返回設定" hidden>‹</button><div class="hdt" id="set-title">設定</div></div>
+  <div id="set-home">
+    <div class="set-hero"><img src="icons/icon-96.png" alt="" class="set-logo"><div class="set-hero-tx"><b>Y.C. 多功能專用平台</b><div id="set-ver-info"></div></div></div>
+    <div class="set-gt">資料與備份</div><div class="set-grp">
+      <button class="set-row" onclick="setPane('cloud')"><span class="set-ic" style="--c:#3b82f6">☁️</span><span class="set-tx"><b>雲端同步</b><small id="set-v-cloud">備份到 Google 雲端硬碟</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('folder')"><span class="set-ic" style="--c:#10b981">💾</span><span class="set-tx"><b>資料夾備份</b><small id="set-v-folder">含書籍、影音完整檔案</small></span><span class="set-chev">›</span></button>
     </div>
-    <button class="hd-btn bg" onclick="openDebugPanel()" style="position:relative;font-size:13px">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      <span id="debug-dot" style="display:none;position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#ef4444"></span>
-    </button>
+    <div class="set-gt">學習</div><div class="set-grp">
+      <button class="set-row" onclick="setPane('review')"><span class="set-ic" style="--c:#8b5cf6">🔁</span><span class="set-tx"><b>複習排程</b><small id="set-v-review">FSRS／固定間隔、每天題數</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('quiz')"><span class="set-ic" style="--c:#f59e0b">📝</span><span class="set-tx"><b>題庫與考試</b><small id="set-v-quiz">選項隨機、匯出題目、考試計分規則</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('cd')"><span class="set-ic" style="--c:#ef4444">⏳</span><span class="set-tx"><b>考試倒數</b><small id="set-v-cd">新增、管理考試日期</small></span><span class="set-chev">›</span></button>
+    </div>
+    <div class="set-gt">語音與 AI</div><div class="set-grp">
+      <button class="set-row" onclick="setPane('tts')" id="tts-eng-sec" style="display:none"><span class="set-ic" style="--c:#06b6d4">🔊</span><span class="set-tx"><b>朗讀語音</b><small id="set-v-tts">手機系統語音引擎</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('azure')"><span class="set-ic" style="--c:#0ea5e9">🗣️</span><span class="set-tx"><b>Azure 語音</b><small id="set-v-azure">自然語音（選填）</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('ai')"><span class="set-ic" style="--c:#a855f7">🤖</span><span class="set-tx"><b>AI 輔助</b><small id="set-v-ai">Gemini 金鑰（選填）</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('yt')" id="yt-key-sec"><span class="set-ic" style="--c:#ef4444">▶️</span><span class="set-tx"><b>YouTube 搜尋</b><small id="set-v-yt">搜尋金鑰（選填）</small></span><span class="set-chev">›</span></button>
+    </div>
+    <div class="set-gt">進階</div><div class="set-grp">
+      <button class="set-row" onclick="setPane('db')"><span class="set-ic" style="--c:#64748b">🗃️</span><span class="set-tx"><b>資料庫資訊</b><small id="set-v-db">題數、法條數、作答紀錄</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('maint')"><span class="set-ic" style="--c:#64748b">🛠️</span><span class="set-tx"><b>資料維護</b><small id="set-v-maint">重建索引、考古題答案更正</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('diag')"><span class="set-ic" style="--c:#64748b">🩺</span><span class="set-tx"><b>錯誤紀錄與診斷</b><small id="set-v-diag">資料保存狀態、錯誤紀錄</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('danger')"><span class="set-ic" style="--c:#dc2626">⚠️</span><span class="set-tx"><b>危險操作</b><small id="set-v-danger">清除作答記錄、刪除題目</small></span><span class="set-chev">›</span></button>
+    </div>
+    <div class="set-foot">資料只存在這台裝置，請定期備份</div>
   </div>
-  <div class="sec">資料庫資訊</div>
-  <div id="db-info" style="padding:0 12px 12px;font-size:13px;color:var(--t2);line-height:2"></div>
-  <div class="sec">考試倒數</div>
-  <div id="set-countdown" style="padding:0 12px 4px"></div>
-  <div style="padding:4px 12px 12px">
-    <button class="btn bg bw" style="font-size:13px;padding:10px 14px;display:flex;align-items:center;justify-content:center;gap:7px" onclick="openCountdownMgr()">
-      <span style="font-size:16px">＋</span> 新增考試
-    </button>
-  </div>
-  <!-- 雲端同步（Apps Script）-->
-  <div class="sec">雲端同步</div>
+  <section class="set-pane" data-p="cloud" hidden>
+  <div class="set-pad">
   <div style="padding:0 12px 10px">
     <div style="font-size:11.5px;color:var(--t2);line-height:1.7;margin-bottom:10px">
       一鍵備份／還原到你的 Google Drive，不需要登入 Google。<br>
@@ -698,12 +699,13 @@
     <div id="sync-status" class="sync-status"></div>
     <div style="font-size:11px;color:var(--t2);margin-top:7px;line-height:1.5">
       ☁️ 備份範圍：<b>題庫</b>（含手寫標註、複習進度）、<b>法條</b>、<b>答題記錄</b>、<b>設定</b>、<b>倒數日</b>、<b>使用統計</b>、<b>英語教材</b>、<b>單字本</b>、<b>健康數據</b>（含體組成）、<b>偏好設定</b><br>
-      <span style="color:var(--org)">不含</span>電子書、影音、學習教材等大型檔案與收據照片、自訂字型（請用下方本地完整備份）｜檔名：<code style="color:var(--acc)">YC_Platform_backup.json</code>
+      <span style="color:var(--org)">不含</span>電子書、影音、學習教材等大型檔案與收據照片、自訂字型（請用「資料夾備份」）｜檔名：<code style="color:var(--acc)">YC_Platform_backup.json</code>
     </div>
   </div>
 
-  <!-- 本地完整備份 -->
-  <div class="sec">本地完整備份（全部資料）</div>
+  </div>
+  </section>
+  <section class="set-pane" data-p="folder" hidden>
   <div class="scard" style="padding:12px 14px">
     <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.6">
       選擇本機資料夾，一鍵備份或還原<b>全部資料</b>（含書庫、影音、學習參考書、學習教材的完整檔案）。<br>
@@ -723,54 +725,8 @@
     </div>
   </div>
 
-  <!-- 朗讀語音引擎（v4.61，只有 App 顯示） -->
-  <div class="sec" id="tts-eng-sec" style="display:none">朗讀語音（手機系統）</div>
-  <div class="scard tte" id="tts-eng-card" style="display:none"></div>
-
-  <!-- Azure TTS 設定 -->
-  <div class="sec">Azure 語音設定（選填）</div>
-  <div class="scard" style="padding:12px 14px">
-    <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.6">
-      填入後可使用 Microsoft Azure 自然語音（曉臻/雲哲）朗讀。<br>
-      免費方案每月 50 萬字，需搭配上方 GAS 網址。<br>
-      <span style="color:var(--org)">⚠ 填入 Key 後需重新開啟朗讀，聲音選單才會出現 Azure 選項。</span>
-    </div>
-    <input id="tts-azure-key" type="password"
-      placeholder="Azure Speech API Key（選填）"
-      style="width:100%;background:var(--bg2);border:1px solid var(--bd);
-      border-radius:var(--r);padding:9px 12px;color:var(--t1);font-size:13px"
-      oninput="saveAzureKey(this.value)">
-    <div id="azure-usage" style="margin-top:7px;font-size:11.5px;color:var(--t2);line-height:1.6"></div>
-  </div>
-
-  <!-- AI 輔助（v4.99） -->
-  <div class="sec">AI 輔助（選填）</div>
-  <div class="scard" style="padding:12px 14px">
-    <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.7">填 Google Gemini 免費金鑰後，可用拍收據記帳、答題 AI 解說、申論批改、拍筆記出題、單字補意思、一句話排行程。</div>
-    <button class="btn bg bw" onclick="aiSettings()">🤖 設定 Gemini 金鑰</button>
-  </div>
-
-  <!-- YouTube 搜尋金鑰（v4.53） -->
-  <div class="sec" id="yt-key-sec">YouTube 搜尋（選填）</div>
-  <div class="scard" id="yt-key-card" style="padding:12px 14px">
-    <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.7">
-      影音庫可以在 App 內搜尋 YouTube、用官方播放器播放（要連網）。<b>貼影片網址播放不需要金鑰</b>；要搜尋才需要自己的免費金鑰：<br>
-      ① 到 Google Cloud Console 建立專案 → ② 啟用「YouTube Data API v3」→ ③「憑證」建立 API 金鑰，貼在下面。<br>
-      免費額度每天約可搜尋 100 次。建議在金鑰設定裡把「API 限制」設成只能用 YouTube Data API v3、「網站限制」加上本 App 的網址。
-    </div>
-    <input id="yt-key" type="password" autocomplete="off"
-      placeholder="YouTube Data API 金鑰（選填）"
-      style="width:100%;background:var(--bg2);border:1px solid var(--bd);
-      border-radius:var(--r);padding:9px 12px;color:var(--t1);font-size:13px"
-      oninput="saveYtKey(this.value)">
-    <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
-      <button class="btn bg" style="padding:6px 12px;font-size:12px" onclick="ytTestKey()">測試金鑰</button>
-      <div id="yt-usage" style="flex:1;font-size:11.5px;color:var(--t2);line-height:1.6"></div>
-    </div>
-  </div>
-
-  <!-- 複習排程（v4.56） -->
-  <div class="sec">複習排程</div>
+  </section>
+  <section class="set-pane" data-p="review" hidden>
   <div class="scard" style="padding:12px 14px">
     <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.7">
       決定「今日複習」每題什麼時候再出現。<b>FSRS</b> 依你每題的作答紀錄估計記憶穩定度，快忘的才排進來，複習量通常比固定間隔少、記得更牢；答錯照樣隔天再考。<b>固定間隔</b>是原本的 1／3／7／14／30／60／180 天。切換不會刪任何紀錄。
@@ -789,11 +745,73 @@
     <div id="rv-info" style="font-size:11.5px;color:var(--t2);margin-top:8px;line-height:1.6"></div>
   </div>
 
+  </section>
+  <section class="set-pane" data-p="quiz" hidden>
+  <div class="srow"><div><div class="slb">選擇題選項隨機排列</div><div class="ssb">複習、模擬考時打亂選項，避免記位置；判分與解析字母自動換算。英文、國文及引用其他選項（以上皆是等）的題目維持原順序</div></div><input type="checkbox" id="set-shuffle" style="width:22px;height:22px;flex:none;margin-left:10px" onchange="setOptShuffle(this.checked)"></div>
+  <div class="srow"><div><div class="slb">匯出題目 HTML</div><div class="ssb">選擇題（全部／錯題／科目）、申論題（全部／科目），可列印</div></div><button class="btn bg" style="padding:6px 10px;font-size:12px" onclick="openExport()">匯出</button></div>
   <div class="sec">考試規則</div>
   <div class="ssb" style="padding:0 12px 6px">限時模擬考選「整份考古題」時，各考試別預設的計分方式。新增別種考試的題目後，會自動出現在這裡。</div>
   <div id="exam-rules"></div>
 
-  <div class="sec">資料維護</div>
+  </section>
+  <section class="set-pane" data-p="cd" hidden>
+  <div id="set-countdown" style="padding:0 12px 4px"></div>
+  <div style="padding:4px 12px 12px">
+    <button class="btn bg bw" style="font-size:13px;padding:10px 14px;display:flex;align-items:center;justify-content:center;gap:7px" onclick="openCountdownMgr()">
+      <span style="font-size:16px">＋</span> 新增考試
+    </button>
+  </div>
+  </section>
+  <section class="set-pane" data-p="tts" hidden>
+  <div class="scard tte" id="tts-eng-card" style="display:none"></div>
+
+  </section>
+  <section class="set-pane" data-p="azure" hidden>
+  <div class="scard" style="padding:12px 14px">
+    <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.6">
+      填入後可使用 Microsoft Azure 自然語音（曉臻/雲哲）朗讀。<br>
+      免費方案每月 50 萬字，需搭配上方 GAS 網址。<br>
+      <span style="color:var(--org)">⚠ 填入 Key 後需重新開啟朗讀，聲音選單才會出現 Azure 選項。</span>
+    </div>
+    <input id="tts-azure-key" type="password"
+      placeholder="Azure Speech API Key（選填）"
+      style="width:100%;background:var(--bg2);border:1px solid var(--bd);
+      border-radius:var(--r);padding:9px 12px;color:var(--t1);font-size:13px"
+      oninput="saveAzureKey(this.value)">
+    <div id="azure-usage" style="margin-top:7px;font-size:11.5px;color:var(--t2);line-height:1.6"></div>
+  </div>
+
+  </section>
+  <section class="set-pane" data-p="ai" hidden>
+  <div class="scard" style="padding:12px 14px">
+    <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.7">填 Google Gemini 免費金鑰後，可用拍收據記帳、答題 AI 解說、申論批改、拍筆記出題、單字補意思、一句話排行程。</div>
+    <button class="btn bg bw" onclick="aiSettings()">🤖 設定 Gemini 金鑰</button>
+  </div>
+
+  </section>
+  <section class="set-pane" data-p="yt" hidden>
+  <div class="scard" id="yt-key-card" style="padding:12px 14px">
+    <div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.7">
+      影音庫可以在 App 內搜尋 YouTube、用官方播放器播放（要連網）。<b>貼影片網址播放不需要金鑰</b>；要搜尋才需要自己的免費金鑰：<br>
+      ① 到 Google Cloud Console 建立專案 → ② 啟用「YouTube Data API v3」→ ③「憑證」建立 API 金鑰，貼在下面。<br>
+      免費額度每天約可搜尋 100 次。建議在金鑰設定裡把「API 限制」設成只能用 YouTube Data API v3、「網站限制」加上本 App 的網址。
+    </div>
+    <input id="yt-key" type="password" autocomplete="off"
+      placeholder="YouTube Data API 金鑰（選填）"
+      style="width:100%;background:var(--bg2);border:1px solid var(--bd);
+      border-radius:var(--r);padding:9px 12px;color:var(--t1);font-size:13px"
+      oninput="saveYtKey(this.value)">
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+      <button class="btn bg" style="padding:6px 12px;font-size:12px" onclick="ytTestKey()">測試金鑰</button>
+      <div id="yt-usage" style="flex:1;font-size:11.5px;color:var(--t2);line-height:1.6"></div>
+    </div>
+  </div>
+
+  </section>
+  <section class="set-pane" data-p="db" hidden>
+  <div id="db-info" style="padding:0 12px 12px;font-size:13px;color:var(--t2);line-height:2"></div>
+  </section>
+  <section class="set-pane" data-p="maint" hidden>
   <div class="srow"><div><div class="slb">重建條號索引</div><div class="ssb" id="reindex-info">修正法條排序與編章節錯標 + 重建搜尋索引。<b>匯入大量法條後請按一次</b></div></div>
   <button class="btn bg" style="padding:6px 10px;font-size:12px" onclick="rebuildLawIndex()">重建</button></div>
   <div class="srow"><div><div class="slb">考古題答案更正</div><div class="ssb">依官方答案與釋疑結果，把題庫裡仍是舊公告答案的考古題改成官方更正答案並補說明；作答紀錄保留，你自己改過的答案不動；也會補入題庫還沒有的官方考古題</div></div>
@@ -801,15 +819,25 @@
   <div class="srow" id="guess-row" style="display:none"><div><div class="slb">移除題庫裡的猜題</div><div class="ssb">以前從猜題庫匯入的 <b id="guess-n"></b> 題（猜題庫已停用）。考古題不受影響，刪除前會存快照</div></div>
   <button class="btn br" style="padding:6px 10px;font-size:12px" onclick="removeGuessQs()">移除</button></div>
 
-  <div class="sec" style="color:var(--red)">危險操作</div>
+  </section>
+  <section class="set-pane" data-p="diag" hidden>
+  <div class="row" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div style="font-size:14px;font-weight:600;color:var(--t0)">錯誤紀錄</div>
+      <div style="font-size:12px;color:var(--t2);margin-top:2px">查看 console 錯誤，協助回報問題</div>
+    </div>
+    <button class="hd-btn bg" onclick="openDebugPanel()" style="position:relative;font-size:13px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span id="debug-dot" style="display:none;position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#ef4444"></span>
+    </button>
+  </div>
+  <div id="set-diag-info" class="set-diag"></div>
+  </section>
+  <section class="set-pane" data-p="danger" hidden>
   <div class="srow"><div><div class="slb" style="color:var(--red)">清除作答記錄</div><div class="ssb">保留題目</div></div>
   <button class="btn br" style="padding:6px 10px;font-size:12px" onclick="cfm('清除作答記錄','確定清除？',clearAts)">清除</button></div>
   <div class="srow"><div><div class="slb" style="color:var(--red)">刪除全部題目</div><div class="ssb">無法復原</div></div><button class="btn br" style="padding:6px 10px;font-size:12px" onclick="cfm('刪除全部題目','無法復原，確定嗎？',delAll)">全刪</button></div>
-  <div style="text-align:center;padding:20px;font-size:11px;color:var(--t2)">
-    <div id="set-ver-info" style="line-height:2;margin-bottom:4px"></div>
-    <div id="set-diag-info" style="margin:6px 0 4px;font-size:12px"></div><!-- v4.68 診斷：資料保存狀態、錯誤紀錄 -->
-    
-</div>
+    </section>
 </div>
 <!-- 導覽列內容由 js/app.js _buildNav() 依目前所在的區產生（首頁三區未選時只有「設定」） -->
 <nav class="nav" id="nav" aria-label="主要導覽"></nav>

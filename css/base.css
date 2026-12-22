@@ -1711,8 +1711,34 @@ html[data-layout="desktop"] #fab-wrap{
 #qv .qsrc-t{white-space:pre-line;padding:4px 0 2px;overflow-wrap:anywhere}
 
 /* 設定頁：頂端分區快速跳轉（頁面很長，免得一直往下滑找） */
-.set-jump{ position:sticky; top:52px; z-index:6; background:var(--bg0); padding:7px 12px; border-bottom:1px solid var(--bd); }
-.set-jump .chip{ flex:none; cursor:pointer; }
+/* v5.1.30 設定頁：分組選單＋子頁（同手機「設定」App） */
+#set-home,.set-pane{max-width:760px;margin:0 auto}
+.set-pane{padding-top:4px}
+#pg-set .hd{justify-content:flex-start}
+#pg-set .ss-auto{white-space:nowrap}
+.set-back{background:none;border:0;color:var(--acc);font-size:28px;line-height:1;padding:0 8px 4px 0;margin-right:-4px;cursor:pointer}
+.set-hero{display:flex;align-items:center;gap:14px;margin:14px 12px 4px;padding:16px;border-radius:18px;
+  background:linear-gradient(135deg,rgba(59,130,246,.18),rgba(168,85,247,.12));border:1px solid rgba(110,168,254,.2)}
+.set-logo{width:52px;height:52px;border-radius:14px;flex:none}
+.set-hero-tx{flex:1;min-width:0}
+.set-hero-tx b{display:block;font-size:16px;color:var(--t0)}
+#set-ver-info{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;font-size:12px;color:var(--t2)}
+#set-ver-info span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set-upd{flex:none;padding:6px 12px;border-radius:999px;border:1px solid rgba(110,168,254,.4);background:rgba(110,168,254,.12);color:var(--acc);font-size:12px;font-weight:600;cursor:pointer}
+.set-upd:disabled{opacity:.6}
+.set-gt{padding:18px 26px 7px;font-size:12px;font-weight:600;color:var(--t2);letter-spacing:.5px}
+.set-grp{margin:0 12px;background:var(--bg1);border:1px solid var(--bd);border-radius:16px;overflow:hidden}
+.set-row{display:flex;align-items:center;gap:13px;width:100%;padding:11px 14px;background:none;border:0;color:var(--t0);text-align:left;font:inherit;cursor:pointer;position:relative}
+.set-row:active{background:var(--bg2)}
+.set-row:not(:first-child)::before{content:'';position:absolute;top:0;left:59px;right:0;border-top:1px solid var(--bd)}
+.set-ic{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:17px;flex:none;
+  background:color-mix(in srgb,var(--c) 22%,transparent)}
+.set-tx{flex:1;min-width:0}
+.set-tx b{display:block;font-size:14.5px;font-weight:600}
+.set-tx small{display:block;margin-top:2px;font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-chev{color:var(--t2);font-size:20px;line-height:1;opacity:.7}
+.set-foot{text-align:center;padding:18px 12px 8px;font-size:11.5px;color:var(--t2)}
+.set-diag{padding:10px 16px;font-size:12px;line-height:1.7}
 #pg-set .sec{ scroll-margin-top:100px; }
 /* 設定列右側按鈕不被擠成兩行 */
 .srow{ gap:10px; }
@@ -2669,3 +2695,8 @@ mark.eng-vw{background:rgba(212,164,56,.28);color:inherit;border-radius:3px;padd
 .ld-fs small{ margin-left:6px; color:var(--t2); }
 .hm-fit-food{ margin-top:8px; font-size:13px; color:var(--t1); }
 .ai-bar.rc label{ flex:1; width:auto; padding:9px 6px; font-size:14px; color:var(--t1); }
+
+/* v5.1.30 App 內一鍵更新：下載進度 */
+#yc-upd-bar{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:9000;width:min(320px,86vw);padding:10px 14px 12px;border-radius:14px;
+  background:var(--bg2);border:1px solid rgba(110,168,254,.35);box-shadow:0 6px 24px rgba(0,0,0,.5);font-size:12.5px;color:var(--t0);text-align:center}
+#yc-upd-bar i{display:block;height:4px;width:0;margin-top:8px;border-radius:2px;background:var(--acc);transition:width .3s}

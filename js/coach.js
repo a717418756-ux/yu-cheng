@@ -320,7 +320,7 @@ window.ycExitDo = k => {   // 0 取消、1 先備份、2 直接離開
 };
 function bkHintGo(){
   goPage('set');
-  setTimeout(() => { const s = [...document.querySelectorAll('#pg-set .sec')].find(x => /雲端同步/.test(x.textContent)); if(s) s.scrollIntoView({ block:'start' }); }, 80);
+  setTimeout(() => window.setPane?.('cloud'), 80);
 }
 function bkHintLater(){
   try{ localStorage.setItem('bkHintLater', String(Date.now() + 3 * DAY)); }catch(e){}

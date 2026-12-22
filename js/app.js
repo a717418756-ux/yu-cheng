@@ -362,7 +362,7 @@ function goPage(pg, btn, fromBack){
     laws:renderDB,
     db:renderDB,
     stats:renderStats,
-    set:renderSet,
+    set:() => { window.setPane?.(''); return renderSet(); },
     books:renderBooks,
     media:renderMedia,
     english:renderEnglish,
@@ -567,6 +567,9 @@ function _handleBackLayer(){
     return true;
   }
 
+  // 10-0) v5.1.30 設定頁的子頁：返回先回設定選單
+  if(S.page === 'set' && window.setPane?.()) return true;
+
   // 10)    #qv  page
   const qv = document.getElementById('qv');
   if(qv && qv.style.display !== 'none' && qv.style.display !== ''){
@@ -635,8 +638,9 @@ async function init(){  try{
   // v4.89 自動雲端備份：開 App 20 秒後、或從背景回來時檢查（每天最多一次，條件不符就不動）
   setTimeout(() => window.cloudAutoBackup?.().catch(() => {}), 20000);
   setTimeout(() => window.localAutoBackup?.().catch(() => {}), 60000);   // v5.1.30 App 版資料夾自動備份（雲端那個先跑）
+  setTimeout(() => window._apkAutoCheck?.().catch(() => {}), 30000);     // v5.1.30 App 有新版安裝檔就問要不要更新
   document.addEventListener('visibilitychange', () => { if(!document.hidden){ setTimeout(() => window.cloudAutoBackup?.().catch(() => {}), 5000);
-    setTimeout(() => window.localAutoBackup?.().catch(() => {}), 45000); } });   // 上次還原途中被關掉 → 告知哪幾類完成
+    setTimeout(() => window.localAutoBackup?.().catch(() => {}), 45000); setTimeout(() => window._apkAutoCheck?.().catch(() => {}), 8000); } });   // 上次還原途中被關掉 → 告知哪幾類完成
   }catch(e){
     logError('init', e);
     // 顯示錯誤提示但不讓畫面全黑，仍顯示 FAB
@@ -775,6 +779,8 @@ async function ycCheckUpdate(btn){
       if(native){ toast('連不到 GitHub，稍後再試'); return; }
     }
     if(native){
+      const rel = _ycUpd() ? await _relLatest().catch(() => null) : null;   // v5.1.30 有發布安裝檔就一鍵更新
+      if(rel && _verNewer(rel.v, cur)){ busy(''); await ycApkUpdate(rel); return; }
       if(remote && _verNewer(remote, cur)) askConfirm('有新版 v' + remote, '目前是 v' + cur + '。App 版的程式包在安裝檔裡，要安裝新的 APK 才會更新（網頁版會自動更新）。', '知道了', '關閉', 'primary');
       else toast('已是最新版 v' + cur);
       return;
@@ -805,6 +811,54 @@ async function ycCheckUpdate(btn){
   }finally{ busy(''); }
 }
 window.ycCheckUpdate = ycCheckUpdate;
+
+// ── v5.1.30 App 內一鍵更新：查 GitHub Releases 最新版（tag v5.1.31、附 .apk）→ 下載 → 系統安裝畫面（覆蓋安裝，資料保留）──
+//   開 App 30 秒後、回前景時自動查（12 小時最多一次，作答中不打擾）；設定頁「檢查更新」也走這裡
+const _YC_REL = 'https://api.github.com/repos/a717418756-ux/yu-cheng/releases/latest';
+const _ycUpd = () => (window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.YcUpdate) || null;
+async function _relLatest(){
+  const r = await fetch(_YC_REL, { cache:'no-store', headers:{ Accept:'application/vnd.github+json' } });
+  if(r.status === 404) return null;   // 還沒有發布
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(), a = (j.assets || []).find(x => /\.apk$/i.test(x.name));
+  return a ? { v:String(j.tag_name || '').replace(/^v/i, ''), url:a.browser_download_url, size:a.size, notes:String(j.body || '').trim() } : null;
+}
+let _apkBusy = false;
+async function ycApkUpdate(rel){
+  const U = _ycUpd(); if(!U || _apkBusy) return;
+  if(!await askConfirm('有新版 v' + rel.v, '目前 v' + APP_VERSION + '。下載約 ' + (rel.size / 1048576).toFixed(1) + ' MB，下載完會開安裝畫面，按「更新」就好，資料都會保留。'
+      + (rel.notes ? '\n\n' + rel.notes.slice(0, 300) : ''), '下載並安裝', '稍後')) return;
+  _apkBusy = true;
+  const bar = document.createElement('div'); bar.id = 'yc-upd-bar'; bar.innerHTML = '<span>下載新版 0%</span><i></i>'; document.body.appendChild(bar);
+  const lis = await U.addListener('progress', p => { const pc = Math.min(100, Math.round(p.done / (p.total > 0 ? p.total : rel.size || 1) * 100));
+    bar.firstChild.textContent = '下載新版 ' + pc + '%'; bar.lastChild.style.width = pc + '%'; });
+  try{
+    await U.download({ url:rel.url, size:rel.size });
+    bar.firstChild.textContent = '下載完成，開啟安裝畫面…'; bar.lastChild.style.width = '100%';
+    await _apkInstall(U);
+  }catch(e){ toast('更新失敗：' + (e.message || e), 4000); logError?.('apkUpdate', e); }
+  finally{ _apkBusy = false; lis.remove?.(); setTimeout(() => bar.remove(), 1500); }
+}
+// 第一次要允許「安裝不明應用程式」：開設定頁，回到 App 自動再開安裝畫面
+async function _apkInstall(U){
+  try{ await U.install(); }
+  catch(e){
+    if(e.code !== 'NEED_PERMISSION') throw e;
+    toast(e.message, 5000);
+    const back = () => { if(document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', back);
+      setTimeout(() => U.install().catch(err => toast(err.message || String(err), 4000)), 600); };
+    document.addEventListener('visibilitychange', back);
+  }
+}
+async function _apkAutoCheck(){
+  if(!_ycUpd() || _apkBusy || _quizOnScreen() || !navigator.onLine) return;
+  let at = 0; try{ at = +localStorage.getItem('yc_apk_chk') || 0; }catch(_){}
+  if(Date.now() - at < 12 * 3600e3) return;
+  const rel = await _relLatest().catch(() => null);
+  try{ localStorage.setItem('yc_apk_chk', String(Date.now())); }catch(_){}
+  if(rel && _verNewer(rel.v, APP_VERSION)) await ycApkUpdate(rel);
+}
+window._apkAutoCheck = _apkAutoCheck;
 
 // ════════ 公開 API ════════
 const App = {

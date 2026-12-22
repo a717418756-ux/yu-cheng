@@ -809,6 +809,8 @@ async function renderSet(){  _renderAzureKey().catch(()=>{}); _renderTtsEngine()
   const subs=[...new Set(qs.map(q=>q.subject).filter(Boolean))];
   document.getElementById('db-info').innerHTML=`總題數：${qs.length}<br>法條數：${ls.length}<br>作答記錄：${ats.length}<br>科目：${esc(subs.join('、'))||'無'}<br>題型：選擇 ${qs.filter(q=>q.type==='mc').length} / 申論 ${qs.filter(q=>q.type==='es').length}`;
   renderSetCountdown();
+  const dbv = document.getElementById('set-v-db'); if(dbv) dbv.textContent = qs.length + ' 題・' + ls.length + ' 條・作答 ' + ats.length + ' 筆';
+  _setRowVals().catch(() => {});
   _gasLoadSavedConfig();
   _renderSyncStatus().catch(()=>{});
   // 版本號（備份／還原時間改顯示在「雲端同步」區，且以這台裝置自己的紀錄為準）
@@ -816,9 +818,8 @@ async function renderSet(){  _renderAzureKey().catch(()=>{}); _renderTtsEngine()
   if(verInfoEl){
     const av = typeof APP_VERSION  !== 'undefined' ? APP_VERSION  : '';
     const dv = typeof DATA_VERSION !== 'undefined' ? DATA_VERSION : '';
-    verInfoEl.innerHTML =
-      `程式版本：<b>v${av}</b>　題庫版本：<b>${dv}</b>`
-      + `<div><button class="btn" style="padding:6px 14px;font-size:12px" onclick="ycCheckUpdate(this)">🔄 檢查更新</button></div>`;
+    verInfoEl.innerHTML = `<span>v${av}・題庫 ${dv}・${esc(_device().name)}</span>`
+      + `<button class="set-upd" onclick="ycCheckUpdate(this)">檢查更新</button>`;
 
     // 診斷資訊（v4.68）：資料保存狀態＋錯誤紀錄（存在本機，重開還在；可複製給 Claude、可清除）
     const diagEl = document.getElementById('set-diag-info');
@@ -1646,6 +1647,36 @@ function openDebugPanel(){
   document.body.appendChild(ov);
 }
 
+// v5.1.30 設定頁改成分組選單＋子頁（同手機「設定」App）：setPane('cloud') 開子頁、setPane('') 回選單；
+//   不給參數＝問現在是不是在子頁（返回鍵用：在子頁就回選單並回 true）
+function setPane(k){
+  const home = document.getElementById('set-home'); if(!home) return false;
+  const cur = document.querySelector('#pg-set .set-pane:not([hidden])');
+  if(k === undefined){ if(!cur) return false; k = ''; }
+  document.querySelectorAll('#pg-set .set-pane').forEach(p => p.hidden = p.dataset.p !== k);
+  const row = k && document.querySelector(`#set-home .set-row[onclick*="'${k}'"] b`);
+  home.hidden = !!k; document.getElementById('set-back').hidden = !k;
+  document.getElementById('set-title').textContent = row ? row.textContent : '設定';
+  if(k !== (cur && cur.dataset.p)) document.getElementById('pg-set').scrollTop = 0;
+  if(!k) _setRowVals().catch(() => {});
+  return true;
+}
+// 選單每列的小字：目前狀態一眼看得到
+async function _setRowVals(){
+  const put = (id, t) => { const e = document.getElementById(id); if(e && t) e.textContent = t; };
+  const cl = _anchor('cloud'), lo = _anchor('local');
+  put('set-v-cloud', cl ? '上次' + (cl.op === 'restore' ? '還原 ' : '備份 ') + _fmtAt(cl.at) : '尚未同步・備份到 Google 雲端硬碟');
+  put('set-v-folder', lo ? '上次' + (lo.op === 'restore' ? '還原 ' : '備份 ') + _fmtAt(lo.at) : '尚未備份・含書籍、影音完整檔案');
+  const a = document.getElementById('rv-algo'), r = document.getElementById('rv-ret'), c = document.getElementById('rv-cap');
+  if(a && a.selectedIndex >= 0) put('set-v-review', [a.options[a.selectedIndex].text.replace(/（.*）/, ''), a.value === 'fsrs' && r ? r.options[r.selectedIndex]?.text.replace(/（.*）/, '') : '', c ? c.options[c.selectedIndex]?.text : ''].filter(Boolean).join('・'));
+  if(typeof aiHasKey === 'function') put('set-v-ai', await aiHasKey() ? '✓ 已設定 Gemini 金鑰' : '未設定（選填）');
+  const cds = await da('countdowns').catch(() => []);
+  put('set-v-cd', cds.length ? cds.length + ' 個考試' : '還沒有考試・新增考試日期');
+  const n = (typeof _errLog !== 'undefined' ? _errLog : []).length;
+  put('set-v-diag', n ? '⚠ 錯誤紀錄 ' + n + ' 筆' : '✓ 沒有錯誤紀錄');
+}
+window.setPane = setPane;
+
 // ════════ 公開 API ════════
 const Settings = {
   saveGasConfig, gdriveBackup, gdriveRestore, gdriveCheck, renameDevice, restoreSnapshot, copyGasScript,
@@ -1664,18 +1695,4 @@ Object.assign(window, Settings);
 
 })();
 
-// 設定頁頂端的分區跳轉：依頁面上的 .sec 標題產生，點了捲到該區
-function buildSetJump(){
-  const pg = document.getElementById('pg-set'), box = document.getElementById('set-jump');
-  if(!pg || !box) return;
-  const short = t => t.replace(/（.*?）/g, '').replace(/^本地完整/, '').trim();
-  box.innerHTML = '';
-  pg.querySelectorAll('.sec').forEach(sec => {
-    const b = document.createElement('button');
-    b.className = 'chip'; b.textContent = short(sec.textContent);
-    b.onclick = () => sec.scrollIntoView({ block:'start' });
-    box.appendChild(b);
-  });
-}
-document.addEventListener('DOMContentLoaded', buildSetJump);
-if(document.readyState !== 'loading') buildSetJump();
+

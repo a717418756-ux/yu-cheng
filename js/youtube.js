@@ -2124,7 +2124,7 @@ async function _renderYtKey(){
 function ytGoKey(){
   document.getElementById('yt-search-ov')?.remove();
   goPage('set', null);
-  setTimeout(() => document.getElementById('yt-key')?.scrollIntoView({ block:'center' }), 300);
+  setTimeout(() => { window.setPane?.('yt'); document.getElementById('yt-key')?.focus(); }, 300);
 }
 async function ytTestKey(){
   const u = document.getElementById('yt-usage');
