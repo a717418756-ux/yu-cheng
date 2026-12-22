@@ -151,9 +151,18 @@
     document.body.appendChild(ov);
   }
 
+  // v5.1.30 記住上次選的資料夾（系統已給長期權限）：備份、還原、每天自動備份都不用再選；權限被收回或資料夾刪了就忘掉
+  const SAVED = 'yc_bk_dir';
+  window._ycSavedDir = async () => {
+    let s = null; try{ s = JSON.parse(localStorage.getItem(SAVED) || 'null'); }catch(_){}
+    if(!s || !s.uri) return null;
+    const d = new DirH(s.uri, s.name || '資料夾');
+    try{ await d._list(); return d; }catch(_){ try{ localStorage.removeItem(SAVED); }catch(__){} return null; }
+  };
   window.showDirectoryPicker = async () => {
     try{
       const r = await F.pick();
+      try{ localStorage.setItem(SAVED, JSON.stringify({ uri:r.uri, name:r.name || '資料夾' })); }catch(_){}
       return (window._ycFolderLast = new DirH(r.uri, r.name || '資料夾'));   // 最後選的資料夾（除錯用）
     }catch(e){
       if(/取消/.test(e.message || '') || e.code === 'AbortError') throw err('AbortError', '已取消');

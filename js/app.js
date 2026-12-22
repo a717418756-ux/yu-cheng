@@ -634,7 +634,9 @@ async function init(){  try{
   setTimeout(() => { try{ window.checkRestoreInterrupted?.(); }catch(e){} }, 1500);
   // v4.89 自動雲端備份：開 App 20 秒後、或從背景回來時檢查（每天最多一次，條件不符就不動）
   setTimeout(() => window.cloudAutoBackup?.().catch(() => {}), 20000);
-  document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(() => window.cloudAutoBackup?.().catch(() => {}), 5000); });   // 上次還原途中被關掉 → 告知哪幾類完成
+  setTimeout(() => window.localAutoBackup?.().catch(() => {}), 60000);   // v5.1.30 App 版資料夾自動備份（雲端那個先跑）
+  document.addEventListener('visibilitychange', () => { if(!document.hidden){ setTimeout(() => window.cloudAutoBackup?.().catch(() => {}), 5000);
+    setTimeout(() => window.localAutoBackup?.().catch(() => {}), 45000); } });   // 上次還原途中被關掉 → 告知哪幾類完成
   }catch(e){
     logError('init', e);
     // 顯示錯誤提示但不讓畫面全黑，仍顯示 FAB

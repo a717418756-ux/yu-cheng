@@ -307,6 +307,7 @@ function _setAnchor(target, sum, op){
   const a = _ls.get(_ANCHOR_KEY) || {};
   a[target] = { id: sum.id || '', at: sum.at, device: sum.device, deviceId: sum.deviceId, op, when: new Date().toISOString() };
   _ls.set(_ANCHOR_KEY, a);
+  if(target === 'local' && op === 'auto') return;   // 資料夾自動備份不歸零：雲端自動備份還要看有沒有新變動
   window.ycDirtyReset?.();   // v4.69 備份成功／還原到最新：還沒備份的變動歸零
 }
 
@@ -565,6 +566,33 @@ async function cloudAutoBackup(){
   finally{ _autoRun = _gasQuiet = false; }
 }
 function setAutoBackup(on){ _ls.set(_AUTO_KEY, { ...(_ls.get(_AUTO_KEY) || {}), off:!on }); _renderSyncStatus(); }
+// v5.1.30 App 版資料夾自動備份（同 Mihon 的自動備份）：每天最多一次、寫到記住的資料夾，書籍影音只寫新的；
+//   條件同雲端自動：手動備份或還原過這個資料夾、資料夾裡那份就是這台上次同步的、這台資料不比它少。不符就不動、留給手動
+const _AUTO_LKEY = 'yc_auto_lbk';
+let _autoRunL = false;
+async function localAutoBackup(){
+  const st = _ls.get(_AUTO_LKEY) || {};
+  if(_autoRunL || st.off || !window._ycSavedDir || Date.now() - (st.try || 0) < 20 * 3600e3) return;
+  const an = _anchor('local'); if(!an || !_device().named) return;
+  const save = (ok, msg) => { _ls.set(_AUTO_LKEY, { ...st, try:Date.now(), ok, msg }); if(!document.getElementById('pg-set')?.classList.contains('hide')) _renderSyncStatus(); };
+  _autoRunL = true;
+  try{
+    const dir = await window._ycSavedDir();
+    if(!dir) return save(false, '找不到上次的資料夾，請手動備份一次');
+    let existing;
+    try{ existing = await _readExamFile(dir, 'exam_data.json'); }
+    catch(e){ return save(false, e.name === 'NotFoundError' ? '資料夾裡沒有備份，請手動備份' : e.message); }
+    const tSum = { ..._summ(existing.data), at: existing.data.exportedAt || new Date(existing.file.lastModified).toISOString() };
+    if(!_isSynced(tSum, an)) return save(false, '資料夾裡有「' + (tSum.device || '其他裝置') + '」的新備份，請手動還原或備份');
+    const local = await _localSumm();
+    if(!local.q && !local.l || ['q','l','a'].some(k => tSum[k] != null && local[k] < tSum[k])) return save(false, '這台的資料比資料夾裡少，請手動確認');
+    await _localWrite(dir, existing, 'auto');
+    save(true, '');
+    toast('📁 已自動備份到資料夾「' + dir.name + '」');
+  }catch(e){ save(false, e.message); logError('localAutoBackup', e); }
+  finally{ _autoRunL = false; }
+}
+function setAutoLocal(on){ _ls.set(_AUTO_LKEY, { ...(_ls.get(_AUTO_LKEY) || {}), off:!on }); _renderSyncStatus(); }
 async function gdriveBackup(){ try{
   const { url, pwd } = await _gasGetConfig();
   if(!url){ toast('請先在設定頁填入 Apps Script 網址'); return; }
@@ -719,14 +747,17 @@ async function _renderSyncStatus(){
   if(!el) return;
   const d = _device(), cl = _anchor('cloud'), lo = _anchor('local'), snap = await _latestSnapshot().catch(()=>null);
   const line = (k, v) => '<div class="ss-row"><span class="ss-k">' + k + '</span><span class="ss-v">' + v + '</span></div>';
-  const au = _ls.get(_AUTO_KEY) || {}, f = _gasFeat((await _gasGetConfig()).url);
+  const au = _ls.get(_AUTO_KEY) || {}, f = _gasFeat((await _gasGetConfig()).url), la = _ls.get(_AUTO_LKEY) || {};
+  const dn = window._ycSavedDir ? (await window._ycSavedDir().catch(() => null))?.name || '' : '';
   el.innerHTML =
     line('這台裝置', esc(d.name) + ' <button class="ss-btn" onclick="renameDevice()">改名</button>')
     + line('雲端同步', cl ? esc(({ restore:'還原 ', auto:'自動備份 ' }[cl.op] || '備份 ') + _fmtAt(cl.at)) + (cl.op === 'restore' && cl.device ? '<small>（來自 ' + esc(cl.device) + '）</small>' : '') : '<span class="ss-none">尚未同步</span>')
     + line('自動備份', '<label class="ss-auto"><input type="checkbox"' + (au.off ? '' : ' checked') + ' onchange="setAutoBackup(this.checked)"> 每天一次</label>'
         + (au.off ? '' : !cl ? '<small>（先手動備份或還原一次才會開始）</small>'
           : !(f.includes('info') && f.includes('history')) ? '<small>（雲端程式要更新成新版：上方「📋 複製程式碼」重新部署）</small>' : au.try && !au.ok ? '<small class="ss-none">（' + esc(_fmtAt(new Date(au.try).toISOString())) + ' 沒備份：' + esc(au.msg || '') + '）</small>' : ''))
-    + line('資料夾備份', lo ? esc((lo.op === 'restore' ? '還原 ' : '備份 ') + _fmtAt(lo.at)) : '<span class="ss-none">尚未備份</span>')
+    + line('資料夾備份', lo ? esc(({ restore:'還原 ', auto:'自動備份 ' }[lo.op] || '備份 ') + _fmtAt(lo.at)) : '<span class="ss-none">尚未備份</span>')
+    + (window._ycSavedDir ? line('資料夾自動', '<label class="ss-auto"><input type="checkbox"' + (la.off ? '' : ' checked') + ' onchange="setAutoLocal(this.checked)"> 每天一次</label>'
+        + (la.off ? '' : !lo || !dn ? '<small>（先手動備份或還原一次資料夾才會開始）</small>' : la.try && !la.ok ? '<small class="ss-none">（' + esc(la.msg || '沒有備份') + '）</small>' : '<small>（' + esc(dn) + '）</small>')) : '')
     + (snap ? line('還原前快照', esc(_fmtAt(new Date(snap.createdAt).toISOString())) + ' <button class="ss-btn" onclick="restoreSnapshot()">復原</button>') : '');
 }
 
@@ -934,15 +965,22 @@ function toggleGasHelp(){
 // ════════════════════════════════════════════════════════════
 
 // 備份：選擇本地資料夾，將所有書庫和影音庫逐檔案寫入
+// v5.1.30 App 版：有記住的資料夾就問要不要用它，不用每次重選
+async function _pickDir(mode){
+  const d = await window._ycSavedDir?.();
+  if(d && await askConfirm('用上次的資料夾？', '「' + d.name + '」', '用這個', '換資料夾')) return d;
+  return window.showDirectoryPicker({ mode });
+}
 async function localBackup(){
   if(!window.showDirectoryPicker){
     toast('你的瀏覽器不支援資料夾存取，請用 Chrome 或 Edge');
     return;
   }
+  if(_autoRunL){ toast('正在自動備份到資料夾，請等一下再按'); return; }
   if(!await _ensureDeviceName()) return;
   // 先選資料夾，讀出裡面現有那份的備份時間與裝置，和本機並排比較後才覆蓋
     try{
-      const dirHandle = await window.showDirectoryPicker({ mode:'readwrite' });
+      const dirHandle = await _pickDir('readwrite');
       // v4.49：只有「沒有這個檔」才當成第一次備份。原本任何錯誤都當成沒有：
       //   損毀的檔會略過 history 直接被蓋掉；權限、讀取錯誤也照樣往下寫。損毀 → 原封不動移進 history 再備份；其他錯誤 → 停下
       let existing = null, broken = '';
@@ -965,55 +1003,7 @@ async function localBackup(){
       })) return;
       await _keepAwake(async () => {
         toast('備份中…請保持畫面開啟');
-        const [ebooks, media, qs, ls, ats, countdowns, usageLogs, refbooks, learnmedia, engMats,
-               engVocab, healthLogs] = await Promise.all([
-          da('ebooks'), da('leisuremedia'), da('questions'), da('laws'),
-          da('attempts'), da('countdowns'), da('usageLogs'),
-          da('refbooks'), da('learnmedia'), da('englishMaterials'),
-          da('englishVocab'), da('healthLogs')
-        ]);
-        const settings = await _backupSettings();
-        const exportedAt = new Date().toISOString();
-        const meta = _buildMeta({ questions:qs, laws:ls, attempts:ats, englishMaterials:engMats });
-
-        // ── 完整資料備份（JSON 單檔，含設定/答題/倒數/統計等非 blob 資料）──
-        const examBody = JSON.stringify({
-          version: 3,
-          exportedAt,
-          meta,
-          questions: _noBlob(qs),
-          laws: _noBlob(ls),
-          attempts: ats,
-          settings: settings,
-          countdowns: countdowns,
-          usageLogs: usageLogs,
-          // 參考書、教材影音的檔案本體在 refbooks／learnmedia 子資料夾，這裡只放清單（不含檔案與縮圖）；
-          //   鍵名保留：桌面工具靠「有沒有這兩個鍵」分辨本機檔與雲端檔
-          refbooks: refbooks.map(_noFile),
-          learnmedia: learnmedia.map(_noFile),
-          englishMaterials: engMats,
-          // 單字本與健康數據：純文字無 blob，先前漏備份會導致還原後資料消失
-          englishVocab: engVocab,
-          healthLogs: healthLogs,
-          localPrefs: _backupPrefs()
-        });
-        // 舊的 exam_data.json 先移進 history（檔名帶備份時間與裝置），再寫新的
-        if(existing) await _archiveExam(dirHandle, existing);
-        // v4.58.2：和雲端備份一樣 gzip 壓縮（gz1: 開頭的字串），中文 JSON 約剩 2～4 成；
-        //   還原（_readExamFile）、桌面掃題工具都認得 gz1:，舊的未壓縮檔照樣能還原
-        const examFile = await _gzPack(examBody);
-        await _writeFile(dirHandle, 'exam_data.json', examFile);
-        _setAnchor('local', _summ({ exportedAt, meta }), 'backup');
-
-        // ── 書庫、影音、學習區（參考書／教材影音）：每筆一個說明檔＋實際檔案 ──
-        _skipN = 0; _badList = [];
-        const count = 1
-          + await _backupDir(dirHandle, 'ebooks',     ebooks,     _EXT.ebooks)
-          + await _backupDir(dirHandle, 'media',      media,      _EXT.leisuremedia)
-          + await _backupDir(dirHandle, 'refbooks',   refbooks,   _EXT.refbooks)
-          + await _backupDir(dirHandle, 'learnmedia', learnmedia, _EXT.learnmedia);
-        const ex = await _backupExtras(dirHandle);
-
+        const { count, ex, exportedAt, meta, examFile, examBody } = await _localWrite(dirHandle, existing, 'backup');
         _showDoneDialog('本機備份完成 ✓', [
           '共 ' + count + ' 個項目已寫入「' + dirHandle.name + '」。',
           '',
@@ -1032,6 +1022,59 @@ async function localBackup(){
       logError('localBackup', e);
       toast('備份失敗：' + e.message);
     }
+}
+
+// 寫一份資料夾備份（手動、每天自動共用）：舊的 exam_data.json 先移進 history，再寫新的和書籍影音
+async function _localWrite(dirHandle, existing, op){
+    const [ebooks, media, qs, ls, ats, countdowns, usageLogs, refbooks, learnmedia, engMats,
+           engVocab, healthLogs] = await Promise.all([
+      da('ebooks'), da('leisuremedia'), da('questions'), da('laws'),
+      da('attempts'), da('countdowns'), da('usageLogs'),
+      da('refbooks'), da('learnmedia'), da('englishMaterials'),
+      da('englishVocab'), da('healthLogs')
+    ]);
+    const settings = await _backupSettings();
+    const exportedAt = new Date().toISOString();
+    const meta = _buildMeta({ questions:qs, laws:ls, attempts:ats, englishMaterials:engMats });
+
+    // ── 完整資料備份（JSON 單檔，含設定/答題/倒數/統計等非 blob 資料）──
+    const examBody = JSON.stringify({
+      version: 3,
+      exportedAt,
+      meta,
+      questions: _noBlob(qs),
+      laws: _noBlob(ls),
+      attempts: ats,
+      settings: settings,
+      countdowns: countdowns,
+      usageLogs: usageLogs,
+      // 參考書、教材影音的檔案本體在 refbooks／learnmedia 子資料夾，這裡只放清單（不含檔案與縮圖）；
+      //   鍵名保留：桌面工具靠「有沒有這兩個鍵」分辨本機檔與雲端檔
+      refbooks: refbooks.map(_noFile),
+      learnmedia: learnmedia.map(_noFile),
+      englishMaterials: engMats,
+      // 單字本與健康數據：純文字無 blob，先前漏備份會導致還原後資料消失
+      englishVocab: engVocab,
+      healthLogs: healthLogs,
+      localPrefs: _backupPrefs()
+    });
+    // 舊的 exam_data.json 先移進 history（檔名帶備份時間與裝置），再寫新的
+    if(existing) await _archiveExam(dirHandle, existing);
+    // v4.58.2：和雲端備份一樣 gzip 壓縮（gz1: 開頭的字串），中文 JSON 約剩 2～4 成；
+    //   還原（_readExamFile）、桌面掃題工具都認得 gz1:，舊的未壓縮檔照樣能還原
+    const examFile = await _gzPack(examBody);
+    await _writeFile(dirHandle, 'exam_data.json', examFile);
+    _setAnchor('local', _summ({ exportedAt, meta }), op);
+
+    // ── 書庫、影音、學習區（參考書／教材影音）：每筆一個說明檔＋實際檔案 ──
+    _skipN = 0; _badList = [];
+    const count = 1
+      + await _backupDir(dirHandle, 'ebooks',     ebooks,     _EXT.ebooks)
+      + await _backupDir(dirHandle, 'media',      media,      _EXT.leisuremedia)
+      + await _backupDir(dirHandle, 'refbooks',   refbooks,   _EXT.refbooks)
+      + await _backupDir(dirHandle, 'learnmedia', learnmedia, _EXT.learnmedia);
+    const ex = await _backupExtras(dirHandle);
+    return { count, ex, exportedAt, meta, examFile, examBody };
 }
 
 // ── 資料夾備份的版本紀錄：history/exam_data_日期-時間.json，保留最近 _LOCAL_KEEP 份 ──
@@ -1283,8 +1326,9 @@ async function localRestore(){
     toast('你的瀏覽器不支援資料夾存取，請用 Chrome 或 Edge');
     return;
   }
+  if(_autoRunL){ toast('正在自動備份到資料夾，請等一下再按'); return; }
   try{
-    const dirHandle = await window.showDirectoryPicker({ mode:'read' });
+    const dirHandle = await _pickDir('read');
 
     // ── 題庫、法條等（exam_data.json）：只有真的沒有這個檔才略過，損毀則中止 ──
     let main = null;
@@ -1611,6 +1655,7 @@ const Settings = {
   _snapOrAsk,   // data.js 的考古題更正套用前也要存快照
   checkRestoreInterrupted,  // app.js 啟動時檢查上次還原是否中斷
   cloudAutoBackup, setAutoBackup,   // v4.89 自動雲端備份
+  localAutoBackup, setAutoLocal,    // v5.1.30 App 版資料夾自動備份
   setReviewAlgo, setReviewRet, setReviewCap,  // v4.56 複習排程設定（設定頁的選單）
   _gasCall                      // v4.80 gcal.js 的 Google 日曆同步共用（重試、錯誤說明）
 };
