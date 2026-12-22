@@ -418,7 +418,7 @@ textarea{resize:vertical;line-height:1.7}
 /* ── 考試倒數：圖示+名稱+右側大數字 ── */
 .home-countdown{padding:4px 18px 0}
 /* v4.40 首頁主要操作：繼續練習／開始今日複習（大按鈕）＋模擬考、法規搜尋捷徑 */
-.home-cta{padding:10px 16px 2px}
+.home-cta{padding:0 14px 2px}
 .home-cta:empty{display:none}
 .hcta-main{
   width:100%;min-height:58px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;
@@ -471,7 +471,7 @@ html{touch-action:manipulation}
   display:grid;
   grid-template-columns:repeat(4,1fr);
   gap:1px;
-  margin:10px 14px 0;
+  margin:0 14px 10px;
   background:rgba(255,255,255,0.06);
   border-radius:12px;
   overflow:hidden;
@@ -587,24 +587,14 @@ html{touch-action:manipulation}
 .plan-badge[role="button"]{ cursor:pointer; transition:transform var(--t-fast,.14s), filter var(--t-fast,.14s); }
 .plan-badge[role="button"]:active{ transform:scale(.94); filter:brightness(1.15); }
 
-/* ── 兩大區塊：橫向展縮 ── */
-.home-zones{
-  display:flex;flex-direction:row;
-  gap:10px;margin:0 14px 10px;
-  align-items:stretch;
-  /* 用 CSS 變數控制寬度比例 */
-}
-/* 預設：各佔 1fr（等寬） */
-#zone-exam{flex:1;transition:flex .32s cubic-bezier(.4,0,.2,1)}
-#zone-leisure{flex:1;transition:flex .32s cubic-bezier(.4,0,.2,1)}
-#zone-study{flex:1;transition:flex .32s cubic-bezier(.4,0,.2,1)}
-/* 展開態：目標區放大，其餘縮小 */
-#zone-exam.zone-active{flex:2.2}
-#zone-leisure.zone-active{flex:2.2}
-#zone-study.zone-active{flex:2.2}
-#zone-exam.zone-shrink{flex:0.55}
-#zone-leisure.zone-shrink{flex:0.55}
-#zone-study.zone-shrink{flex:0.55}
+/* ── 三大區：位置、大小固定，點了只換下方內容（v5.1.33）── */
+.home-zones{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 14px 10px; }
+#pg-home{ scrollbar-gutter:stable; }   /* 捲軸出現或消失時，三區寬度不跟著變 */
+/* 展開某一區：收起首頁總覽；數據橫條只給考試區 */
+#pg-home[data-zone] > :is(#h-cta,#heatmap-wrap,#plan-wrap,#dtask-wrap),
+#pg-home:not([data-zone="exam"]) > #h-data-bar{ display:none; }
+/* 換上來的內容輕輕浮入 */
+#pg-home > :is(#h-cta,#h-data-bar,#heatmap-wrap,#plan-wrap,#dtask-wrap){ animation:polish-fade-up var(--t-base); }
 
 /* zone 卡通用 */
 .zone-card{
@@ -625,8 +615,15 @@ html{touch-action:manipulation}
   border-color:rgba(255,255,255,0.2);
   background:rgba(255,255,255,0.07);
 }
-/* shrink: 縮小淡化，desc 隱藏 */
-.zone-card.zone-shrink{opacity:.45}
+/* 其他兩區：只淡化，不改大小 */
+.zone-card.zone-shrink{opacity:.55}
+/* 右上角箭頭：提示可展開，展開後轉向表示再點一次收合 */
+.zone-card::after{
+  content:'';position:absolute;top:19px;right:14px;width:7px;height:7px;
+  border:solid var(--t2);border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);transition:transform var(--t-base);
+}
+.zone-card.zone-active::after{transform:translateY(3px) rotate(225deg)}
 
 /* 頂部色條 */
 .zone-bar{height:4px;width:100%;border-radius:16px 16px 0 0;flex-shrink:0}
@@ -636,15 +633,12 @@ html{touch-action:manipulation}
 
 /* 卡片內容 */
 .zone-body{padding:14px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
-.zone-icon{font-size:26px;line-height:1;transition:font-size .28s cubic-bezier(.4,0,.2,1)}
-.zone-title{font-size:14px;font-weight:700;letter-spacing:.01em;transition:font-size .28s,letter-spacing .28s}
+.zone-icon{font-size:26px;line-height:1}
+.zone-title{font-size:14px;font-weight:700;letter-spacing:.01em}
 .zone-desc{font-size:11px;line-height:1.5;color:var(--t2);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  transition:opacity .24s,max-height .28s;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;   /* 在「・」換行，不拆開詞 */
 }
-.zone-card.zone-shrink .zone-desc{opacity:0;max-height:0;overflow:hidden}
-.zone-card.zone-shrink .zone-title{font-size:11px;letter-spacing:0}
-.zone-card.zone-shrink .zone-icon{font-size:18px}
 
 .zone-exam.zone-active{border-color:rgba(110,168,254,0.32);box-shadow:0 6px 24px rgba(37,98,200,0.22)}
 .zone-exam .zone-title{color:var(--acc)}
@@ -820,6 +814,7 @@ input:focus, textarea:focus, select:focus{
 
 /* ── 5. 導航底欄：選中項主強調色強化 ─────────────────────────── */
 .nb{ transition: color var(--t-fast), transform var(--t-fast); }
+.nb > *{ animation:polish-fade-in var(--t-base); }   /* 導覽列換區時淡入，不硬切 */
 .nb:active{ transform: scale(.9); }
 .nb.on{ color: var(--acc); }
 
