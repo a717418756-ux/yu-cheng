@@ -1675,15 +1675,15 @@ html[data-layout="desktop"] #fab-wrap{
   #qv .qfoot{ padding:10px 24px; }
   /* v5.1.32 平板：彈窗改成畫面中央的圓角對話框（不再黏在底部），拖曳條用不到就收起 */
   .ov{ align-items:center; }
-  .ov .sh{ border-radius:20px; max-height:86vh; }
-  .ov .shdl{ display:none; }
+  .sh{ border-radius:20px; max-height:86vh; }
+  .shdl{ display:none; }
 }
 /* v5.1.32 平板、電腦：首頁改兩欄——左邊成長軌跡，右邊計畫表＋每日任務，其餘區塊照舊整列 */
 @media (min-width:760px) and (min-height:600px){
-  #pg-home{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-content:start; }
+  #pg-home{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; }
   #pg-home > *{ grid-column:1 / -1; }
-  #pg-home > #heatmap-wrap{ grid-column:1; grid-row:span 2; margin-right:5px; }
-  #pg-home > #plan-wrap, #pg-home > #dtask-wrap{ grid-column:2; margin-left:5px; }
+  #heatmap-wrap{ grid-column:1; grid-row:span 2; margin-right:5px; }
+  #plan-wrap, #dtask-wrap{ grid-column:2; margin-left:5px; }
 }
 /* 手機橫放：上下空間很少，壓縮做題畫面的頂列、底列與題幹間距 */
 @media (max-height:500px) and (orientation:landscape){
