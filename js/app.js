@@ -582,9 +582,9 @@ function _handleBackLayer(){
   return false;   //   
 }
 
-// Android App 外殼的返回鍵（MainActivity 呼叫）：有可關的層或上一頁就處理並回 true，沒有就回 false（App 退到背景）
+// Android App 外殼的返回鍵（MainActivity 呼叫；指紋鎖蓋住時不動底下的畫面，直接退到背景）：有可關的層或上一頁就處理並回 true，沒有就回 false（App 退到背景）
 //   v4.69：沒有可關的層、要退到背景前，有還沒備份的資料先問一次（ycExitGuard 顯示提醒就回 true，App 留在前景）
-window._ycNativeBack = () => { try{ return !!_handleBackLayer() || !!window.ycExitGuard?.(); }catch(e){ logError('nativeBack', e); return false; } };
+window._ycNativeBack = () => { try{ return !document.documentElement.classList.contains('yc-lk-all') && (!!_handleBackLayer() || !!window.ycExitGuard?.()); }catch(e){ logError('nativeBack', e); return false; } };
 
 function _initBackHandler(){
   _pushBackGuard();   // 一次性推入 60 筆緩衝，之後不再需要動態補回

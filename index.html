@@ -634,6 +634,7 @@
     <div class="set-gt">資料與備份</div><div class="set-grp">
       <button class="set-row" onclick="setPane('cloud')"><span class="set-ic" style="--c:#3b82f6">☁️</span><span class="set-tx"><b>雲端同步</b><small id="set-v-cloud">備份到 Google 雲端硬碟</small></span><span class="set-chev">›</span></button>
       <button class="set-row" onclick="setPane('folder')"><span class="set-ic" style="--c:#10b981">💾</span><span class="set-tx"><b>資料夾備份</b><small id="set-v-folder">含書籍、影音完整檔案</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('lock')" id="set-lock" style="display:none"><span class="set-ic" style="--c:#6366f1">🔒</span><span class="set-tx"><b>指紋鎖</b><small id="set-v-lock"></small></span><span class="set-chev">›</span></button>
     </div>
     <div class="set-gt">學習</div><div class="set-grp">
       <button class="set-row" onclick="setPane('review')"><span class="set-ic" style="--c:#8b5cf6">🔁</span><span class="set-tx"><b>複習排程</b><small id="set-v-review">FSRS／固定間隔、每天題數</small></span><span class="set-chev">›</span></button>
@@ -761,6 +762,11 @@
   <div class="srow"><div><div class="slb">計畫提醒</div><div class="ssb">在計畫表的事件選「提醒」時間即可，App 關著也會通知。一次排好未來 30 天，開 App 時自動更新</div></div></div>
   <div class="srow"><div><div class="slb">測試通知</div><div class="ssb">沒響的話：手機設定 → 電池 → 背景使用限制，把 Y.C. 從「深度休眠」移除</div></div><button class="btn bg" style="padding:6px 10px;font-size:12px" onclick="ycRem.test()">測試</button></div>
   <div class="srow"><div><div class="slb">桌面小工具</div><div class="ssb">考試倒數、今日待複習、每日任務</div></div><button class="btn bg" style="padding:6px 10px;font-size:12px" onclick="ycRem.pin()">加到桌面</button></div>
+  </section>
+  <section class="set-pane" data-p="lock" hidden>
+  <div class="srow"><div><div class="slb">上鎖範圍</div><div class="ssb">用手機的指紋、臉或螢幕鎖密碼解鎖；離開 App 滿 1 分鐘要重新解鎖</div></div>
+    <select id="lock-sel" style="width:auto;flex:none" onchange="ycLockSet(this.value)" aria-label="上鎖範圍"><option value="">關閉</option><option value="part">只鎖記帳和健康</option><option value="app">鎖整個 App</option></select></div>
+  <div class="srow"><div><div class="slb">注意</div><div class="ssb">指紋鎖只擋住畫面，不會加密資料；備份檔沒有鎖</div></div></div>
   </section>
   <section class="set-pane" data-p="cd" hidden>
   <div id="set-countdown" style="padding:0 12px 4px"></div>

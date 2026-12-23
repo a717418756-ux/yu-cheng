@@ -4,6 +4,7 @@
 //   ② 桌面小工具：考試倒數、每天待複習題數、今日任務
 //   ③ 從通知、小工具、長按圖示捷徑、別的 App 分享進來 → 開到對應的地方
 //   ④ 做題、看法條、看書時螢幕不自動關（10 分鐘沒碰就恢復）
+//   ⑤ 指紋鎖（只鎖記帳和健康／鎖整個 App）　⑥ 系統分享選單、掃條碼
 // 每日複習提醒時間存 localStorage 'yc_rev_rem'（'20:00'／'off'，每台裝置各自設定）
 // ════════════════════════════════════════════════════════════
 (function(){
@@ -60,6 +61,7 @@ async function go(){
   let r;
   try{ r = await P.take(); }catch(e){ toast(e.message || String(e), 3500); return; }
   if(!r.go) return;
+  while(mode() === 'app' && !_open) await sleep(500);
   if(shown('qv')){ toast('離開測驗後會自動開啟', 3000); while(shown('qv')) await sleep(1000); }
   if(!$('ld-ed')) for(let i = 0; i < 6 && LAYERS.some(shown); i++){ window._ycNativeBack(); await sleep(300); }   // 蓋在上面的閱讀器、播放器先照返回鍵收掉
   if(r.go === 'share') return share(r);
@@ -80,6 +82,7 @@ async function share(r){
   }
   const f = new File([blob], 'receipt', { type:r.mime });
   await openLd();
+  if(!$('ld-ed')){ toast('沒有解鎖，這張收據沒有加入，請再分享一次', 4000); return; }
   if(!await aiHasKey()){
     const ov = $('ld-ed'); ov._ph = (await aiImg(f, 1000, 0.7)).url; _ldPhR();
     toast('已附上照片；設定 Gemini 金鑰後會自動讀出金額', 4000); return;
@@ -99,12 +102,59 @@ setInterval(() => {
   if(on !== _on){ _on = on; P.keepOn({ on }).catch(() => {}); }
 }, 5000);
 
+// ── ⑤ 指紋鎖 ──────────────────────────────────────────────────
+//   localStorage 'yc_lock'：''｜'part' 只鎖記帳和健康｜'app' 整個 App（每台裝置各自設定）。離開 App 滿 1 分鐘要重新解鎖
+//   只是擋住畫面，資料本身沒有加密
+const LK = 'yc_lock', H = document.documentElement, mode = () => localStorage.getItem(LK) || '';
+let _open = !mode(), _hid = 0, _asking = null, _askEnd = 0;
+const lkHtml = t => `<span>🔒</span><b>${t}</b><button class="btn bp" onclick="ycUnlock()">解鎖</button>`;
+const lkAdd = (box, cls, t) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = lkHtml(t); box.appendChild(e); return e; };
+lkAdd(document.body, 'yc-lkbox yc-lkall', 'Y.C. 已上鎖');
+lkAdd($('planner-ledger'), 'yc-lkbox yc-lkin', '記帳已上鎖');
+const _fitLk = lkAdd($('pg-fitness'), 'yc-lkbox yc-lkin', '健康已上鎖');
+// all＝蓋住整個畫面：鎖整個 App，或回來時記帳、健康的視窗還開著
+function lkPaint(all){ const m = _open ? '' : mode(); H.classList.toggle('yc-lk', m === 'part'); H.classList.toggle('yc-lk-all', m === 'app' || !!m && !!all); }
+window.ycUnlock = () => _open ? Promise.resolve(true) : _asking ||= P.auth({ title:'解鎖 Y.C.' })
+  .then(r => { if(r.ok){ _open = true; lkPaint(); } return r.ok; }, () => false).finally(() => { _asking = null; _askEnd = Date.now(); });
+for(const f of ['ledgerAdd', 'ledgerEdit', 'plannerSearch']){ const o = window[f]; window[f] = async (...a) => { if(await ycUnlock()) return o(...a); }; }
+// 按「記帳」分頁、進運動健康庫：直接跳驗證，不用再按解鎖
+document.addEventListener('click', e => {
+  if(_open) return;
+  const ld = e.target.closest('#ptab-ledger'), was = _fitLk.offsetParent;
+  setTimeout(() => { if(ld || !was && _fitLk.offsetParent) ycUnlock(); }, 80);
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if(!mode()) return;
+  if(document.hidden){ _hid = Date.now(); if(mode() === 'app') H.classList.add('yc-lk-all'); return; }   // 先蓋住，回來才不會閃一下內容
+  const was = _open;
+  if(Date.now() - _hid > 60e3) _open = false;
+  if(was || mode() === 'app') lkPaint($('ld-ed') || document.querySelector('.ov.on, #fit-sheet-ov') && ($('ledger-body').offsetParent || $('fitness-body').offsetParent));
+  if(H.classList.contains('yc-lk-all') && Date.now() - _askEnd > 1500) ycUnlock();
+});
+window.ycLockSet = async v => {
+  const r = await P.auth({ title:'確認是你本人' }).catch(() => ({}));
+  if(v && r.none) toast('請先在手機設定螢幕鎖（指紋、臉或密碼）', 4000);
+  else if(r.ok){ localStorage.setItem(LK, v); _open = true; lkPaint(); P.hideRecents({ on:!!v }); toast(v ? '已上鎖，離開 App 滿 1 分鐘要重新解鎖' : '已關閉指紋鎖', 3500); }
+  render();
+};
+lkPaint();
+if(mode()) P.hideRecents({ on:true });
+if(mode() === 'app') ycUnlock();
+
+// ── ⑥ 分享、掃條碼 ────────────────────────────────────────────
+if(!navigator.share) navigator.share = d => P.share({ text:[d.text, d.url].filter(Boolean).join('\n') });   // WebView 沒有，補上同樣的介面
+window.ycScan = () => P.scan().then(r => r.code, e => {
+  if(e.message === 'Failed to scan code.') return;   // 掃描畫面用返回鍵關掉時回這句，當成取消
+  logError('scan', e); throw new Error('掃描元件還沒準備好，請連上網路，過一會再試');
+});
+
 // ── 設定頁「提醒與小工具」──────────────────────────────────────
 function render(){
   const at = revAt(), ok = window.ycNotifyOk;
   $('rem-on').checked = !!at; $('rem-at').value = at || '20:00'; $('rem-at').disabled = !at;
   $('rem-st').textContent = ok ? '✓ 通知已開啟' : '⚠ 通知是關閉的，提醒不會響';
   $('rem-ask').textContent = ok ? '通知設定' : '開啟通知';
+  $('lock-sel').value = mode(); $('set-v-lock').textContent = { part:'只鎖記帳和健康', app:'鎖整個 App' }[mode()] || '未開啟';
   $('set-v-remind').textContent = !ok ? '⚠ 通知未開啟' : at ? '每天 ' + at + ' 提醒複習' : '計畫提醒・桌面小工具';
 }
 window.ycRem = {
@@ -124,7 +174,7 @@ window.ycRem = {
 
 // app.js 資料庫開好後呼叫
 window.ycSysInit = async () => {
-  $('set-remind').style.display = '';
+  $('set-remind').style.display = $('set-lock').style.display = '';
   setOk(await P.status());
   P.addListener('go', goSafe); goSafe();
   ycSysSoon(6000);

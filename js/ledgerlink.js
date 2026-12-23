@@ -48,7 +48,7 @@ async function _lkHtml(k, ov){
   return `<div class="ld-lk">${cb('🍽️ 同時記到健康')}<span class="lk-w">
       <input id="lk-kc" class="plan-ed-input" type="number" inputmode="numeric" min="1" placeholder="熱量" oninput="_lkEl('ld-ed')._lkAuto=false;_lkDay()"> kcal
       <input id="lk-kp" class="plan-ed-input" type="number" inputmode="numeric" min="0" placeholder="蛋白質"> g</span></div>
-    <div class="ld-lk lk-w lk-btns">${ai ? `<button type="button" onclick="_lkAiText(this)">🤖 估算</button>${cam('_lkAiPhoto', '📷 拍餐點')}` : ''}${'BarcodeDetector' in window ? cam('_lkBarcode', '🏷 掃條碼') : ''}</div>
+    <div class="ld-lk lk-w lk-btns">${ai ? `<button type="button" onclick="_lkAiText(this)">🤖 估算</button>${cam('_lkAiPhoto', '📷 拍餐點')}` : ''}${window.ycScan ? '<button type="button" onclick="_lkBarcode()">🏷 掃條碼</button>' : 'BarcodeDetector' in window ? cam('_lkBarcode', '🏷 掃條碼') : ''}</div>
     <div class="ld-hint lk-w" id="lk-h"></div><div class="ld-hint lk-w" id="lk-day"></div>`;
 }
 function _lkReset(){
@@ -114,22 +114,31 @@ async function _lkAiPhoto(inp){
   const note = _lkEl('ld-note').value.trim();
   _lkAiRun(inp.parentElement, [{ text:'這是一餐食物或飲料的照片，估算照片裡全部食物的熱量。' + _LK_AI + (note ? '\n使用者寫的名稱：' + note : '') }, aiPic(img.b64)], '⏳ 辨識中');
 }
-// 條碼：手機拍包裝條碼 → Open Food Facts 查（整包熱量優先，沒有就一份）；連續掃會累加
+// 條碼：App 開相機即時掃（ycScan）、網頁版拍照讀 → Open Food Facts 查（整包熱量優先，沒有就一份，再沒有就問吃了幾克）；連續掃會累加
 async function _lkBarcode(inp){
-  const f = inp.files && inp.files[0], ov = _lkEl('ld-ed'), h = _lkEl('lk-h'); inp.value = ''; if(!f || !ov) return;
+  const f = inp?.files[0], ov = _lkEl('ld-ed'), h = _lkEl('lk-h'); if(inp) inp.value = ''; if(inp && !f || !ov) return;
   try{
-    h.textContent = '讀條碼中…';
-    const cs = await new BarcodeDetector({ formats:['ean_13', 'ean_8', 'upc_a', 'upc_e'] }).detect(await createImageBitmap(f));
-    if(!cs.length) throw new Error('看不到條碼，請拍近一點、拍清楚');
-    const c = cs[0].rawValue; h.textContent = '查 Open Food Facts…';
+    let c;
+    if(inp){
+      h.textContent = '讀條碼中…';
+      c = (await new BarcodeDetector({ formats:['ean_13', 'ean_8', 'upc_a', 'upc_e'] }).detect(await createImageBitmap(f)))[0]?.rawValue;
+      if(!c) throw new Error('看不到條碼，請拍近一點、拍清楚');
+    } else if(!(c = await ycScan())) return;
+    h.textContent = '查 Open Food Facts…';
     const j = await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(c)}.json?fields=product_name,nutriments,product_quantity`)).json();
-    const p = j.product || {}, n = p.nutriments || {}, q = +p.product_quantity || 0;
-    const whole = !!(q && n['energy-kcal_100g']), kc = Math.round(whole ? n['energy-kcal_100g'] * q / 100 : +n['energy-kcal_serving'] || 0);
+    const p = j.product || {}, n = p.nutriments || {}, per = +n['energy-kcal_100g'] || 0;
+    let q = +p.product_quantity || 0, unit = '整包';
+    if(per && !q && !(+n['energy-kcal_serving'] > 0)){   // 只有每 100 克的數字：問吃了多少再換算
+      q = +await askInput('吃了幾克（毫升）？', `${p.product_name || c}：每 100 克（毫升）${Math.round(per)} kcal，資料庫沒有寫包裝重量`, '', { okText:'確定', type:'number' }) || 0;
+      if(!(q > 0)){ h.textContent = ''; return; }
+      unit = q + ' 克（毫升）';
+    }
+    const whole = !!(q && per), kc = Math.round(whole ? per * q / 100 : +n['energy-kcal_serving'] || 0);
     const kp = Math.round(whole ? (+n.proteins_100g || 0) * q / 100 : +n.proteins_serving || 0);
     if(!j.status || !(kc > 0)) throw new Error(`Open Food Facts 查不到條碼 ${c} 的熱量，請用 AI 估或自己填`);
     const B = ov._lkBc && _lkEl('lk-kc').value ? ov._lkBc : { k:0, p:0, n:[] };
     B.k += kc; B.p += kp; B.n.push((p.product_name || c) + ' ' + kc); ov._lkBc = B;
-    _lkSet(B.k, B.p || '', '🏷 ' + B.n.join('＋') + '（Open Food Facts，' + (whole ? '整包' : '一份') + '，可以改；再掃會加上去）');
+    _lkSet(B.k, B.p || '', '🏷 ' + B.n.join('＋') + '（Open Food Facts，' + (whole ? unit : '一份') + '，可以改；再掃會加上去）');
   }catch(e){ h.textContent = ''; toast(e.message || String(e), 3500); }
 }
 // 存之前先檢查：勾了但熱量／分鐘沒填回 false
