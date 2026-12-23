@@ -50,8 +50,8 @@ async function _savePlanEvents(dateKey, events){
 }
 async function _planList(key){ const v = await getSetting(key, []); return Array.isArray(v) ? v : []; }
 async function _planSaveList(key, list){ await setSetting(key, list); _planChanged(); }
-// 有改動：通知 Google 日曆同步（gcal.js，有開才會送）
-function _planChanged(){ if(typeof gcalSoon === 'function') gcalSoon(); }
+// 有改動：通知 Google 日曆同步（gcal.js，有開才會送）、重排手機系統提醒（sys-native.js，App 才有）
+function _planChanged(){ if(typeof gcalSoon === 'function') gcalSoon(); window.ycSysSoon?.(); }
 
 function _planEsc(s){
   return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -204,13 +204,13 @@ async function _renderPlanDay(body, seq){
       nowLine = `<div class="plan-now-line" style="top:${top}px"><span class="plan-now-dot"></span></div>`;
     }
   }
-  const early = day.timed.filter(e => e.end <= _PLAN_START_H*60);   // 6 點以前結束的（Google 行程才會有）
+  const early = day.timed.filter(e => e.end <= _PLAN_START_H*60);   // 6 點以前結束的（時間軸從 6 點開始，放在上面一列）
   const chips = [
     ...day.ms.map(m => `<span class="plan-ad plan-ad-ms" style="--c:${_MS_COLORS[m._i % _MS_COLORS.length]}" onclick="switchPlanner('ms')">📍 ${_planEsc(m.name)}</span>`),
     ...day.allday.map(a => a.kind === 'g'
       ? `<span class="plan-ad plan-ad-g" style="--c:${a.color}" onclick="gcalShowEvent('${escJs(a.g.gid)}')">${_planEsc(a.title)}</span>`
       : `<span class="plan-ad" style="--c:${a.color||_PLAN_COLORS[0]}" onclick="openPlanEventEdit('${key}','a_${a.id}')">${_planEsc(a.title)}${a.to && a.to !== a.from ? ' <small>' + a.from.slice(5).replace('-','/') + '–' + a.to.slice(5).replace('-','/') + '</small>' : ''}</span>`),
-    ...early.map(e => `<span class="plan-ad plan-ad-g" style="--c:${e.color}" onclick="gcalShowEvent('${escJs(e.g.gid)}')">${_minToHHMM(e.start)} ${_planEsc(e.title)}</span>`)
+    ...early.map(e => `<span class="plan-ad${e.g ? ' plan-ad-g' : ''}" style="--c:${e.color||_PLAN_COLORS[0]}" onclick="${e.g ? `gcalShowEvent('${escJs(e.g.gid)}')` : editable ? `openPlanEventEdit('${key}','${e.id}')` : ''}">${_minToHHMM(e.start)} ${_planEsc(e.title)}</span>`)
   ];
 
   if(seq !== _planSeq) return;
@@ -480,7 +480,7 @@ async function _openPlanEditor(dateKey, eventId, defaultStart){
         <div id="plan-ed-rmbox">
           <label class="plan-ed-label">提醒</label>
           <select class="plan-ed-input" id="plan-ed-remind">${_PLAN_REMIND.map(([v,t])=>`<option value="${v}"${v===remind?' selected':''}>${t}</option>`).join('')}</select>
-          <div class="plan-ed-note-s">App 開著時會跳通知；開了 Google 日曆同步，手機的 Google 日曆也會照時間提醒</div>
+          <div class="plan-ed-note-s">${window.ycSysSoon ? '時間到手機會跳通知，App 關著也會' : 'App 開著時會跳通知'}；開了 Google 日曆同步，手機的 Google 日曆也會照時間提醒</div>
         </div>
         <label class="plan-ed-label">備註</label>
         <textarea class="plan-ed-input plan-ed-memo" id="plan-ed-note" rows="2" placeholder="地點、要帶的東西…" maxlength="500">${_planEsc(ev.note||'')}</textarea>
@@ -636,11 +636,13 @@ async function _planEventsFor(dateKey){
     ...recur.filter(r=>_planRecurOn(r, dateKey)).map(r=>({ id:'r_'+r.id, title:r.title, start:r.start, end:r.end, remind:r.remind, done:(r.done||[]).includes(dateKey) }))];
 }
 
-// ── 提醒：App 開著時到點跳通知（瀏覽器有允許的話用系統通知）────────
+// ── 提醒：網頁版開著時到點跳通知（瀏覽器有允許的話用系統通知）；App 由系統排程（sys-native.js），通知被關掉才用這裡的提示 ──
 function _planAskNotify(){
-  try{ if(window.Notification && Notification.permission === 'default' && !window.Capacitor?.isNativePlatform?.()) Notification.requestPermission(); }catch(e){}
+  if(window.ycAskNotify) return ycAskNotify();
+  try{ if(window.Notification && Notification.permission === 'default') Notification.requestPermission(); }catch(e){}
 }
 async function _planRemindTick(){
+  if(window.ycNotifyOk) return;
   try{
     const now = new Date(), tk = today(), nm = now.getHours()*60 + now.getMinutes();
     const tm = _planAddDays(tk, 1);

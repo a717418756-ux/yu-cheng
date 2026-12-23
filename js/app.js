@@ -625,6 +625,7 @@ async function init(){  try{
   _initFabDelegation();
   goPage('home', document.querySelector('.nb'));
   _initBackHandler();
+  window.ycSysInit?.().catch(e => logError('sysInit', e));   // v5.1.34 App：系統提醒、小工具、從捷徑／分享進來
   setTimeout(() => { try{ window.checkRestoreInterrupted?.(); }catch(e){} }, 1500);
   // v4.89 自動雲端備份：開 App 20 秒後、或從背景回來時檢查（每天最多一次，條件不符就不動）
   setTimeout(() => window.cloudAutoBackup?.().catch(() => {}), 20000);

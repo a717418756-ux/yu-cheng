@@ -639,6 +639,7 @@
       <button class="set-row" onclick="setPane('review')"><span class="set-ic" style="--c:#8b5cf6">🔁</span><span class="set-tx"><b>複習排程</b><small id="set-v-review">FSRS／固定間隔、每天題數</small></span><span class="set-chev">›</span></button>
       <button class="set-row" onclick="setPane('quiz')"><span class="set-ic" style="--c:#f59e0b">📝</span><span class="set-tx"><b>題庫與考試</b><small id="set-v-quiz">選項隨機、匯出題目、考試計分規則</small></span><span class="set-chev">›</span></button>
       <button class="set-row" onclick="setPane('cd')"><span class="set-ic" style="--c:#ef4444">⏳</span><span class="set-tx"><b>考試倒數</b><small id="set-v-cd">新增、管理考試日期</small></span><span class="set-chev">›</span></button>
+      <button class="set-row" onclick="setPane('remind')" id="set-remind" style="display:none"><span class="set-ic" style="--c:#22c55e">🔔</span><span class="set-tx"><b>提醒與小工具</b><small id="set-v-remind"></small></span><span class="set-chev">›</span></button>
     </div>
     <div class="set-gt">語音與 AI</div><div class="set-grp">
       <button class="set-row" onclick="setPane('tts')" id="tts-eng-sec" style="display:none"><span class="set-ic" style="--c:#06b6d4">🔊</span><span class="set-tx"><b>朗讀語音</b><small id="set-v-tts">手機系統語音引擎</small></span><span class="set-chev">›</span></button>
@@ -752,6 +753,14 @@
   <div class="ssb" style="padding:0 12px 6px">限時模擬考選「整份考古題」時，各考試別預設的計分方式。新增別種考試的題目後，會自動出現在這裡。</div>
   <div id="exam-rules"></div>
 
+  </section>
+  <section class="set-pane" data-p="remind" hidden>
+  <div class="srow"><div><div class="slb">通知</div><div class="ssb" id="rem-st"></div></div><button class="btn bg" id="rem-ask" style="padding:6px 10px;font-size:12px" onclick="ycRem.ask()"></button></div>
+  <div class="srow"><div><div class="slb">每日複習提醒</div><div class="ssb">那天有到期的題目才通知；做完就不會再提醒</div></div>
+    <input type="time" id="rem-at" style="width:auto;flex:none" onchange="ycRem.set()" aria-label="提醒時間"><input type="checkbox" id="rem-on" style="width:22px;height:22px;flex:none" onchange="ycRem.set()" aria-label="每日複習提醒"></div>
+  <div class="srow"><div><div class="slb">計畫提醒</div><div class="ssb">在計畫表的事件選「提醒」時間即可，App 關著也會通知。一次排好未來 30 天，開 App 時自動更新</div></div></div>
+  <div class="srow"><div><div class="slb">測試通知</div><div class="ssb">沒響的話：手機設定 → 電池 → 背景使用限制，把 Y.C. 從「深度休眠」移除</div></div><button class="btn bg" style="padding:6px 10px;font-size:12px" onclick="ycRem.test()">測試</button></div>
+  <div class="srow"><div><div class="slb">桌面小工具</div><div class="ssb">考試倒數、今日待複習、每日任務</div></div><button class="btn bg" style="padding:6px 10px;font-size:12px" onclick="ycRem.pin()">加到桌面</button></div>
   </section>
   <section class="set-pane" data-p="cd" hidden>
   <div id="set-countdown" style="padding:0 12px 4px"></div>
@@ -1329,6 +1338,7 @@
 <script src="js/settings.js"></script>
 <script src="js/countdown.js"></script>
 <script src="js/tts.js"></script>
+<script src="js/sys-native.js"></script><!-- v5.1.34 App：系統提醒、桌面小工具、捷徑、分享接收 -->
 <script src="js/app.js"></script>
 
 <script>
