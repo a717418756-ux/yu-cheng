@@ -106,16 +106,20 @@ setInterval(() => {
 //   localStorage 'yc_lock'：''｜'part' 只鎖記帳和健康｜'app' 整個 App（每台裝置各自設定）。離開 App 滿 1 分鐘要重新解鎖
 //   只是擋住畫面，資料本身沒有加密
 const LK = 'yc_lock', H = document.documentElement, mode = () => localStorage.getItem(LK) || '';
-let _open = !mode(), _hid = 0, _asking = null, _askEnd = 0;
-const lkHtml = t => `<span>🔒</span><b>${t}</b><button class="btn bp" onclick="ycUnlock()">解鎖</button>`;
-const lkAdd = (box, cls, t) => { const e = document.createElement('div'); e.className = cls; e.innerHTML = lkHtml(t); box.appendChild(e); return e; };
-lkAdd(document.body, 'yc-lkbox yc-lkall', 'Y.C. 已上鎖');
-lkAdd($('planner-ledger'), 'yc-lkbox yc-lkin', '記帳已上鎖');
-const _fitLk = lkAdd($('pg-fitness'), 'yc-lkbox yc-lkin', '健康已上鎖');
-// all＝蓋住整個畫面：鎖整個 App，或回來時記帳、健康的視窗還開著
+let _open = !mode(), _hid = 0, _askEnd = 0;
+const lkAdd = (box, cls, t) => { box.insertAdjacentHTML('beforeend', `<div class="yc-lkbox ${cls}"><span>🔒</span><b>${t}已上鎖</b><button class="btn bp" onclick="ycUnlock()">解鎖</button></div>`); return box.lastElementChild; };
+lkAdd(document.body, 'yc-lkall', 'Y.C. ');
+lkAdd($('planner-ledger'), 'yc-lkin', '記帳');
+const _fitLk = lkAdd($('pg-fitness'), 'yc-lkin', '健康');
+// all＝蓋住整個畫面：鎖整個 App，或回來時記帳、健康、搜尋的視窗還開著
 function lkPaint(all){ const m = _open ? '' : mode(); H.classList.toggle('yc-lk', m === 'part'); H.classList.toggle('yc-lk-all', m === 'app' || !!m && !!all); }
-window.ycUnlock = () => _open ? Promise.resolve(true) : _asking ||= P.auth({ title:'解鎖 Y.C.' })
-  .then(r => { if(r.ok){ _open = true; lkPaint(); } return r.ok; }, () => false).finally(() => { _asking = null; _askEnd = Date.now(); });
+window.ycUnlock = async () => {
+  if(_open) return true;
+  const { ok } = await P.auth({ title:'解鎖 Y.C.' }).catch(() => ({}));
+  _askEnd = Date.now();
+  if(ok){ _open = true; lkPaint(); }
+  return !!ok;
+};
 for(const f of ['ledgerAdd', 'ledgerEdit', 'plannerSearch']){ const o = window[f]; window[f] = async (...a) => { if(await ycUnlock()) return o(...a); }; }
 // 按「記帳」分頁、進運動健康庫：直接跳驗證，不用再按解鎖
 document.addEventListener('click', e => {
@@ -128,7 +132,7 @@ document.addEventListener('visibilitychange', () => {
   if(document.hidden){ _hid = Date.now(); if(mode() === 'app') H.classList.add('yc-lk-all'); return; }   // 先蓋住，回來才不會閃一下內容
   const was = _open;
   if(Date.now() - _hid > 60e3) _open = false;
-  if(was || mode() === 'app') lkPaint($('ld-ed') || document.querySelector('.ov.on, #fit-sheet-ov') && ($('ledger-body').offsetParent || $('fitness-body').offsetParent));
+  if(was || mode() === 'app') lkPaint(document.querySelector('#ld-ed, #ps-ov, #fit-sheet-ov') || $('ledger-body').offsetParent && document.querySelector('.ov.on'));
   if(H.classList.contains('yc-lk-all') && Date.now() - _askEnd > 1500) ycUnlock();
 });
 window.ycLockSet = async v => {

@@ -82,6 +82,10 @@
   <div id="bk-hint"></div>
   <div id="h-countdown" class="home-countdown"></div>
 
+  <!-- 主要操作（v4.40）：有未完成的一回 → 繼續練習；否則 → 開始今日複習；下方保留模擬考、法規搜尋捷徑。內容由 data.js renderHomeCta() 產生 -->
+  <div id="h-cta" class="home-cta"></div>
+
+
   <!-- 今日任務 badges -->
   <div class="plan-strip">
     <div class="plan-badges" id="h-plan-badges">
@@ -89,7 +93,7 @@
     </div>
   </div>
 
-  <!-- 三大主區：位置、大小固定，點了只換下方內容（v5.1.33） -->
+  <!-- 三大主區（橫向展縮） -->
   <div class="home-zones">
     <div class="zone-card zone-exam" id="zone-exam" onclick="toggleZone('exam')">
       <div class="zone-bar"></div>
@@ -117,10 +121,7 @@
     </div>
   </div>
 
-  <!-- 主要操作（v4.40）：有未完成的一回 → 繼續練習；否則 → 開始今日複習；下方保留模擬考、法規搜尋捷徑。內容由 data.js renderHomeCta() 產生 -->
-  <div id="h-cta" class="home-cta"></div>
-
-  <!-- 數據橫條（只在展開考試區時顯示）-->
+  <!-- 數據橫條 + 熱力圖（三區下方，始終顯示）-->
   <div class="home-data-bar" id="h-data-bar">
     <div class="hdb-cell">
       <div class="hdb-n" id="hdb-rate" style="color:var(--acc)">—</div>

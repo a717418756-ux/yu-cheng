@@ -14,10 +14,25 @@
 // ════════════════════════════════════════════════════════════
 // 【首頁總覽元件顯示控制】
 // ════════════════════════════════════════════════════════════
-// 展開某一區 → #pg-home[data-zone]，總覽元件與數據橫條的顯示由 base.css 決定
-function _setHomeWidgets(zone){
-  const h = document.getElementById('pg-home');
-  if(zone) h.dataset.zone = zone; else delete h.dataset.zone;
+function _setHomeWidgets(show, zone){
+  const dataBar = document.getElementById('h-data-bar');
+  const heatmap = document.getElementById('heatmap-wrap');
+  const dtask   = document.getElementById('dtask-wrap');
+  const plan    = document.getElementById('plan-wrap');
+  const cta     = document.getElementById('h-cta');
+  if(cta) cta.style.display = show ? '' : 'none';   // 展開某一區時收起主要操作，區內選項緊接在三區下方
+  if(!dataBar || !heatmap) return;
+  if(show){
+    dataBar.style.display = 'none';
+    heatmap.style.display = '';
+    if(dtask) dtask.style.display = '';
+    if(plan) plan.style.display = '';
+  } else {
+    heatmap.style.display = 'none';
+    if(dtask) dtask.style.display = 'none';
+    if(plan) plan.style.display = 'none';
+    dataBar.style.display = (zone === 'exam') ? '' : 'none';
+  }
 }
 
 // ── 區域計時：記錄每個區域的使用時間 ──────────────────────
@@ -58,7 +73,6 @@ function toggleZone(zone){
   const zones  = ['exam','leisure','study'];
   const cards  = zones.map(z=>document.getElementById('zone-'+z));
   const panels = zones.map(z=>document.getElementById('panel-'+z));
-  const box = cards[0].parentNode, y0 = box.getBoundingClientRect().top;
 
   if(_activeZone === zone){
     // 同區再點 → 全部收合，停止計時
@@ -67,7 +81,8 @@ function toggleZone(zone){
     cards.forEach(c=>c.classList.remove('zone-active','zone-shrink'));
     panels.forEach(p=>p.classList.remove('open'));
     if(zone==='exam') _closeZoneQuiz();
-    _setHomeWidgets();
+    // 收合：顯示數據橫條 + 熱力圖
+    _setHomeWidgets(true);
   } else {
     // 切換到新區：停止舊區計時，開始新區計時
     _stopZoneTimer();
@@ -84,11 +99,9 @@ function toggleZone(zone){
       else        p.classList.remove('open');
     });
     if(zone!=='exam') _closeZoneQuiz();
-    _setHomeWidgets(zone);
+    // 展開：隱藏數據橫條 + 熱力圖（考試區顯示考試數據橫條）
+    _setHomeWidgets(false, zone);
   }
-  // 捲動過再點：內容變短會讓三區瞬間位移，改成從原位滑過去
-  const dy = y0 - box.getBoundingClientRect().top;
-  if(Math.abs(dy) > 1) box.animate([{ transform:`translateY(${dy}px)` }, { transform:'none' }], { duration:220, easing:'cubic-bezier(.4,0,.2,1)' });
   _syncNav();
 }
 
@@ -343,7 +356,7 @@ function goPage(pg, btn, fromBack){
       _stopZoneTimer();
       _activeZone = null;
       _closeZoneQuiz();
-      _setHomeWidgets();
+      _setHomeWidgets(true);
       renderHome();
     },
     list:renderList,
@@ -584,7 +597,7 @@ function _handleBackLayer(){
 
 // Android App 外殼的返回鍵（MainActivity 呼叫；指紋鎖蓋住時不動底下的畫面，直接退到背景）：有可關的層或上一頁就處理並回 true，沒有就回 false（App 退到背景）
 //   v4.69：沒有可關的層、要退到背景前，有還沒備份的資料先問一次（ycExitGuard 顯示提醒就回 true，App 留在前景）
-window._ycNativeBack = () => { try{ return !document.documentElement.classList.contains('yc-lk-all') && (!!_handleBackLayer() || !!window.ycExitGuard?.()); }catch(e){ logError('nativeBack', e); return false; } };
+window._ycNativeBack = () => { try{ return !document.documentElement.classList.contains('yc-lk-all') && !!(_handleBackLayer() || window.ycExitGuard?.()); }catch(e){ logError('nativeBack', e); return false; } };
 
 function _initBackHandler(){
   _pushBackGuard();   // 一次性推入 60 筆緩衝，之後不再需要動態補回
